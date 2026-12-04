@@ -1,0 +1,125 @@
+import { getRules, type TaxRules } from "./config";
+
+/** ฟังก์ชันล้วน (pure): ไม่แตะฐานข้อมูล ไม่ใช้ AI ทดสอบด้วยเทสต์ได้ */
+
+export type DeductionInput = {
+  married: boolean;
+  spouseNoIncome: boolean;
+  children: number;
+  parents: number;
+  disabledCare: number;
+  socialSecurity: number;
+  lifeInsurance: number;
+  other: number;
+};
+
+export type TaxInput = {
+  salary: number; // 40(1)
+  freelance: number; // 40(2)
+  selling: number; // 40(8)
+  interest: number; // 40(4)
+  rent: number; // 40(5)
+  sellingMode: "flat" | "actual";
+  sellingActualExpense?: number;
+  deductions: DeductionInput;
+  withheld: number;
+};
+
+export type BracketLine = { from: number; to: number; rate: number; taxed: number; tax: number };
+
+export type TaxResult = {
+  assessable: number;
+  expenseDeduction: number;
+  deductionsTotal: number;
+  netIncome: number;
+  taxByBrackets: number;
+  tax: number;
+  minimumTaxApplied: boolean;
+  withheld: number;
+  payable: number;
+  effectiveRate: number; // tax / assessable
+  breakdown: BracketLine[];
+};
+
+export function progressiveTax(net: number, rules: TaxRules): { tax: number; lines: BracketLine[] } {
+  let prev = 0;
+  let tax = 0;
+  const lines: BracketLine[] = [];
+  for (const b of rules.brackets) {
+    if (net <= prev) break;
+    const taxed = Math.min(net, b.upTo) - prev;
+    const t = taxed * b.rate;
+    tax += t;
+    lines.push({ from: prev, to: b.upTo, rate: b.rate, taxed, tax: t });
+    prev = b.upTo;
+  }
+  return { tax, lines };
+}
+
+export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
+  const r = getRules(taxYear);
+  const pos = (n: number) => Math.max(0, n || 0);
+
+  const salary = pos(input.salary);
+  const freelance = pos(input.freelance);
+  const selling = pos(input.selling);
+  const interest = pos(input.interest);
+  const rent = pos(input.rent);
+
+  const assessable = salary + freelance + selling + interest + rent;
+
+  // ค่าใช้จ่าย
+  const wageGross = salary + freelance;
+  const wageExpense = Math.min(wageGross * r.wageExpense.rate, r.wageExpense.cap);
+  const sellingExpense =
+    input.sellingMode === "actual"
+      ? Math.min(pos(input.sellingActualExpense ?? 0), selling)
+      : selling * r.sellingFlatRate;
+  const rentExpense = rent * r.rentFlatRate;
+  const expenseDeduction = wageExpense + sellingExpense + rentExpense;
+
+  // ลดหย่อน
+  const d = input.deductions;
+  const dd = r.deductions;
+  const deductionsTotal =
+    dd.personal +
+    (d.married && d.spouseNoIncome ? dd.spouse : 0) +
+    pos(d.children) * dd.child +
+    Math.min(pos(d.parents), dd.maxParents) * dd.parent +
+    pos(d.disabledCare) * dd.disabled +
+    Math.min(pos(d.socialSecurity), dd.socialSecurityCap) +
+    Math.min(pos(d.lifeInsurance), dd.lifeInsuranceCap) +
+    pos(d.other);
+
+  const netIncome = Math.max(0, assessable - expenseDeduction - deductionsTotal);
+  const { tax: taxByBrackets, lines } = progressiveTax(netIncome, r);
+
+  // ภาษีขั้นต่ำ (ตั้งค่าเปิด/ปิดได้ใน config ต้องตรวจกฎก่อนใช้จริง)
+  let tax = taxByBrackets;
+  let minimumTaxApplied = false;
+  const amt = r.alternativeMinimumTax;
+  const income4to8 = freelance + selling + interest + rent;
+  if (amt.enabled && income4to8 > amt.threshold) {
+    const minTax = income4to8 * amt.rate;
+    if (taxByBrackets < minTax) {
+      tax = minTax;
+      minimumTaxApplied = true;
+    }
+  }
+
+  tax = Math.round(tax);
+  const withheld = pos(input.withheld);
+  return {
+    assessable,
+    expenseDeduction,
+    deductionsTotal,
+    netIncome,
+    taxByBrackets: Math.round(taxByBrackets),
+    tax,
+    minimumTaxApplied,
+    withheld,
+    payable: Math.max(0, tax - withheld),
+    effectiveRate: assessable > 0 ? tax / assessable : 0,
+    breakdown: lines,
+  };
+}
