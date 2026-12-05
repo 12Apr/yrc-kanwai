@@ -36,7 +36,7 @@ const EXPENSE_RULES: [string, RegExp][] = [
   ["เดินทาง", /(แท็กซี่|รถไฟ|bts|mrt|วิน|น้ำมัน|grab|bolt|ค่ารถ|เดินทาง|ทางด่วน)/i],
   ["ที่พัก", /(ค่าห้อง|ค่าเช่าห้อง|ค่าเช่าบ้าน|หอพัก|คอนโด)/],
   ["บิล/สาธารณูปโภค", /(ค่าไฟ|ค่าน้ำ|อินเทอร์เน็ต|เน็ต|ค่าโทรศัพท์|ค่าเน็ต|บิล)/],
-  ["ต้นทุนงาน", /(ต้นทุน|วัตถุดิบ|ค่าโฆษณา|ค่าแพ็ก|ค่าส่ง|ซอฟต์แวร์|subscription|โดเมน|ค่าอุปกรณ์งาน|ค่าจ้างช่วง)/i],
+  ["ต้นทุนงาน", /(ต้นทุน|วัตถุดิบ|ค่าโฆษณา|ค่าแพ็ก|ค่าส่ง|ซอฟต์แวร์|subscription|โดเมน|ค่าอุปกรณ์งาน|ค่าจ้างช่วง|จ้างช่วง|จ้างตัดต่อ|จ้างช่าง|จ้างพนักงาน)/i],
   ["สุขภาพ", /(หมอ|ยา|โรงพยาบาล|ฟิตเนส|คลินิก|ทันตกรรม|ฟัน)/],
   ["บันเทิง", /(หนัง|เกม|netflix|spotify|คอนเสิร์ต|เที่ยว)/i],
   ["ช้อปปิ้ง", /(เสื้อ|กางเกง|รองเท้า|ช้อป|shopee|lazada|ซื้อของ)/i],
@@ -47,13 +47,20 @@ function expenseCategory(t: string): string {
   return "อื่น ๆ";
 }
 
-const INCOME_WORDS = /(ได้รับ|ได้ค่า|ได้เงิน|รับเงิน|รับค่า|เงินเข้า|โอนเข้า|โอนมา|โอนให้|ค่าจ้าง|เงินเดือน|ขายได้|ดอกเบี้ย|ปันผล|เก็บค่าเช่า|ได้ดอก|โบนัส|ลูกค้าจ่าย|ลูกค้าโอน|โอนคืน|คืนเงิน|คืนค่า)/;
+const INCOME_WORDS = /(ได้รับ|ได้ค่า|ได้เงิน|รับเงิน|รับค่า|เงินเข้า|โอนเข้า|โอนมา|โอนให้|ค่าจ้าง|เงินเดือน|ขายได้|ดอกเบี้ย|ปันผล|เก็บค่าเช่า|ได้ดอก|โบนัส|ลูกค้าจ่าย|ลูกค้าโอน|โอนคืน|คืนเงิน|คืนค่า|ขายของได้|ขายได้|ขายออก|ยอดขาย)/;
+// เงินออกจากตัวเรา: ต้องตรวจก่อนคำฝั่งรายรับ เช่น "โอนให้เพื่อน" "ค่าจ้างช่วง"
+const OUTGOING_WORDS = /(โอนให้|จ่ายให้|ค่าจ้างช่วง|จ้างช่วง|จ้างตัดต่อ|จ้างช่าง|จ้างพนักงาน|ซื้อ|ชำระ|จ่ายค่า)/;
+const CLIENT_PAYS = /(ลูกค้า(จ่าย|โอน)|ได้รับ|รับเงิน|รับค่า)/;
 const FAMILY = /(แม่|พ่อ|พี่|น้อง|ครอบครัว|ยาย|ตา|ป้า|ลุง|แฟน|ญาติ)/;
 
 export function parseWithRules(input: string): Parsed {
   const text = normalizeDigits(input.trim());
   const amount = extractAmount(text);
-  const isIncome = INCOME_WORDS.test(text) || /(^|\s)\+/.test(text);
+  const incomeHit = INCOME_WORDS.test(text) || /(^|\s)\+/.test(text);
+  const outgoingHit = OUTGOING_WORDS.test(text) && !CLIENT_PAYS.test(text);
+  const isIncome = incomeHit && !outgoingHit;
+  // ทั้งสองฝั่งชนกัน (เช่น "ได้ ... ซื้อ") ให้ผู้ใช้ตรวจ
+  const conflict = incomeHit && outgoingHit;
   const wh = text.match(/หัก[^\d]*(\d+(?:\.\d+)?)\s*%/);
   const withheld = wh && amount ? Math.round((amount * parseFloat(wh[1])) / 100) : undefined;
 
@@ -63,7 +70,7 @@ export function parseWithRules(input: string): Parsed {
       amount,
       category: expenseCategory(text),
       note: text,
-      confidence: amount > 0 ? "high" : "low",
+      confidence: amount > 0 && !conflict ? "high" : "low",
       source: "rules",
     };
   }

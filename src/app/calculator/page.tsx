@@ -1,16 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useData } from "@/lib/data-context";
 import { calculateTax, type TaxInput } from "@/lib/tax/calculateTax";
-import { getRules } from "@/lib/tax/config";
-import { ytdTotals } from "@/lib/tax/estimate";
+import { getRules, type ExtraKind } from "@/lib/tax/config";
+import { primaryType, ytdTotals } from "@/lib/tax/estimate";
 import { baht, num } from "@/lib/utils";
 
 type F = {
@@ -18,23 +18,36 @@ type F = {
   actualCost: string; withheld: string;
   married: boolean; spouseNoIncome: boolean;
   children: string; parents: string; disabledCare: string;
-  socialSecurity: string; lifeInsurance: string; other: string;
+  socialSecurity: string; lifeInsurance: string;
 };
+type ExtraRow = { id: number; kind: ExtraKind; amount: string };
 const blank: F = {
   salary: "", freelance: "", selling: "", interest: "", rent: "", actualCost: "", withheld: "",
   married: false, spouseNoIncome: false, children: "", parents: "", disabledCare: "",
-  socialSecurity: "", lifeInsurance: "", other: "",
+  socialSecurity: "", lifeInsurance: "",
 };
+let rowId = 1;
 const n = (s: string) => Math.max(0, parseFloat((s || "0").replace(/,/g, "")) || 0);
 
 export default function CalculatorPage() {
   const { txs, profile } = useData();
   const [f, setF] = useState<F>(blank);
+  const [rows, setRows] = useState<ExtraRow[]>([]);
+  const [pick, setPick] = useState<ExtraKind | "">("");
   const set = (p: Partial<F>) => setF({ ...f, ...p });
   const rules = getRules(profile.taxYear);
 
+  function addRow() {
+    if (!pick) return;
+    setRows((r) => [...r, { id: rowId++, kind: pick, amount: "" }]);
+    setPick("");
+  }
+
   function pull() {
     const y = ytdTotals(txs, new Date().getFullYear());
+    // รวมรายได้ก่อนเริ่มจดที่ผู้ใช้ระบุไว้ (ถ้ามี) เข้าประเภทรายได้หลัก
+    const pt = primaryType(profile);
+    y[pt] += profile.openingIncome ?? 0;
     setF({
       salary: String(Math.round(y.salary)),
       freelance: String(Math.round(y.freelance + y.unknown)),
@@ -50,8 +63,8 @@ export default function CalculatorPage() {
       disabledCare: String(profile.disabledCare),
       socialSecurity: String(profile.socialSecurity),
       lifeInsurance: String(profile.lifeInsurance),
-      other: String(profile.otherDeductions),
     });
+    setRows(profile.otherDeductions > 0 ? [{ id: rowId++, kind: "custom", amount: String(profile.otherDeductions) }] : []);
   }
 
   const input = (mode: "flat" | "actual"): TaxInput => ({
@@ -60,15 +73,17 @@ export default function CalculatorPage() {
     deductions: {
       married: f.married, spouseNoIncome: f.spouseNoIncome,
       children: n(f.children), parents: n(f.parents), disabledCare: n(f.disabledCare),
-      socialSecurity: n(f.socialSecurity), lifeInsurance: n(f.lifeInsurance), other: n(f.other),
+      socialSecurity: n(f.socialSecurity), lifeInsurance: n(f.lifeInsurance), other: 0,
+      extras: rows.map((r) => ({ kind: r.kind, amount: n(r.amount) })),
     },
   });
 
-  const flat = useMemo(() => calculateTax(input("flat"), profile.taxYear), [f, profile.taxYear]); // eslint-disable-line react-hooks/exhaustive-deps
-  const actual = useMemo(() => calculateTax(input("actual"), profile.taxYear), [f, profile.taxYear]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flat = useMemo(() => calculateTax(input("flat"), profile.taxYear), [f, rows, profile.taxYear]); // eslint-disable-line react-hooks/exhaustive-deps
+  const actual = useMemo(() => calculateTax(input("actual"), profile.taxYear), [f, rows, profile.taxYear]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasSelling = n(f.selling) > 0;
   const better = hasSelling && actual.tax < flat.tax ? "actual" : "flat";
   const main = better === "actual" ? actual : flat;
+  const result = main;
 
   return (
     <div className="space-y-4">
@@ -111,7 +126,54 @@ export default function CalculatorPage() {
           <Field label="พ่อแม่ (คน)" v={f.parents} on={(v) => set({ parents: v })} />
           <Field label="ประกันสังคม" v={f.socialSecurity} on={(v) => set({ socialSecurity: v })} />
           <Field label="ประกันชีวิต" v={f.lifeInsurance} on={(v) => set({ lifeInsurance: v })} />
-          <Field label="ลดหย่อนอื่น ๆ" v={f.other} on={(v) => set({ other: v })} />
+          <Field label="ผู้พิการที่ดูแล (คน)" v={f.disabledCare} on={(v) => set({ disabledCare: v })} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">ลดหย่อนเพิ่มเติม</CardTitle>
+          <CardDescription>เลือกประเภท กด "เพิ่ม" แล้วใส่จำนวนเงินที่จ่ายจริง แอปจะจำกัดตามเพดานให้</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex gap-2">
+            <Select value={pick} onChange={(e) => setPick(e.target.value as ExtraKind | "")} aria-label="ประเภทลดหย่อน">
+              <option value="">เลือกประเภทลดหย่อน...</option>
+              {(Object.keys(rules.extras) as ExtraKind[]).map((k) => (
+                <option key={k} value={k}>{rules.extras[k].label}</option>
+              ))}
+            </Select>
+            <Button type="button" size="sm" className="h-10 shrink-0" onClick={addRow} disabled={!pick}>
+              <Plus className="h-4 w-4" /> เพิ่ม
+            </Button>
+          </div>
+
+          {rows.length === 0 && <p className="text-xs text-muted-foreground">ยังไม่มีรายการ เช่น กองทุน RMF ประกันสุขภาพ ดอกเบี้ยบ้าน เงินบริจาค</p>}
+
+          {rows.map((r) => {
+            const rule = rules.extras[r.kind];
+            const line = result.extraLines.find((l) => l.kind === r.kind);
+            const first = rows.find((x) => x.kind === r.kind)?.id === r.id;
+            return (
+              <div key={r.id} className="space-y-1 rounded-md border p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{rule.label}</p>
+                    <p className="text-xs text-muted-foreground">{rule.hint}</p>
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" aria-label="ลบรายการ" onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                <Input inputMode="decimal" placeholder="จำนวนเงิน (บาท)" aria-label={rule.label} value={r.amount} onChange={(e) => setRows((x) => x.map((y) => (y.id === r.id ? { ...y, amount: e.target.value } : y)))} />
+                {first && line && line.entered > 0 && (
+                  <p className={`text-xs ${line.limited ? "text-warm" : "text-muted-foreground"}`}>
+                    ใช้สิทธิได้ {num(line.allowed)} บาท{line.limited ? ` (จากที่ใส่ ${num(line.entered)} ติดเพดาน)` : ""}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </CardContent>
       </Card>
 
@@ -161,6 +223,7 @@ export default function CalculatorPage() {
           )}
           <p className="text-xs text-muted-foreground">
             ประมาณการเพื่อวางแผน ไม่ใช่คำปรึกษาภาษี {rules.verified ? "" : `· ${rules.note}`}
+            {!rules.alternativeMinimumTax.enabled && " · ยังไม่รวมภาษีขั้นต่ำ 0.5% (รอตรวจกฎ)"}
           </p>
         </CardContent>
       </Card>

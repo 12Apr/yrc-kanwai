@@ -7,9 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getSupabase, hasSupabase } from "@/lib/supabase";
+import { useData } from "@/lib/data-context";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { reload } = useData();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
@@ -39,12 +41,14 @@ export default function LoginPage() {
         : await sb.auth.signUp({ email, password });
     setBusy(false);
     if (error) return setMsg(error.message);
-    if (kind === "up") setMsg("สมัครแล้ว ถ้าเปิดยืนยันอีเมลไว้ ให้ตรวจกล่องจดหมายก่อนเข้าสู่ระบบ");
-    else router.replace("/");
-    if (kind === "up") {
-      const { data } = await sb.auth.getSession();
-      if (data.session) router.replace("/");
+    const { data } = await sb.auth.getSession();
+    if (!data.session) {
+      if (kind === "up") setMsg("สมัครแล้ว ถ้าเปิดยืนยันอีเมลไว้ ให้ตรวจกล่องจดหมายก่อนเข้าสู่ระบบ");
+      return;
     }
+    // โหลดข้อมูลของผู้ใช้ที่เพิ่งล็อกอิน แล้วไปหน้าที่เหมาะสม
+    const p = await reload();
+    router.replace(p && !p.onboarded ? "/onboarding" : "/");
   }
 
   return (

@@ -19,6 +19,8 @@ type Ctx = {
   loadDemo: () => Promise<void>;
   resetAll: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** โหลดข้อมูลใหม่ (เช่น หลังล็อกอิน) คืนโปรไฟล์ หรือ null ถ้ายังไม่ได้ล็อกอิน */
+  reload: () => Promise<Profile | null>;
 };
 
 const DataCtx = createContext<Ctx | null>(null);
@@ -36,14 +38,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [txs, setTxs] = useState<Tx[]>([]);
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<Profile | null> => {
     const s = (storeRef.current ??= createStore());
     if (hasSupabase) {
       const { data } = await getSupabase().auth.getSession();
       if (!data.session) {
         setReady(true);
         if (path !== "/login") router.replace("/login");
-        return;
+        return null;
       }
     }
     const [t, p] = await Promise.all([s.list(), s.getProfile()]);
@@ -51,7 +53,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setProfile(p);
     setReady(true);
     if (!p.onboarded && path !== "/onboarding" && path !== "/login") router.replace("/onboarding");
+    return p;
   }, [path, router]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     load();
@@ -100,8 +105,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       },
       async signOut() {
         if (hasSupabase) await getSupabase().auth.signOut();
+        setTxs([]);
+        setProfile(DEFAULT_PROFILE);
         router.replace("/login");
       },
+      reload: () => loadRef.current(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ready, txs, profile],

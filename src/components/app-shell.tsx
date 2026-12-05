@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, Home, ListChecks, LogOut } from "lucide-react";
+import { Calculator, ClipboardCheck, Home, ListChecks, LogOut, Wallet } from "lucide-react";
 import { useData } from "@/lib/data-context";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 const NAV = [
   { href: "/", label: "หน้าแรก", icon: Home },
+  { href: "/piles", label: "กองเงิน", icon: Wallet },
   { href: "/calculator", label: "คำนวณภาษี", icon: Calculator },
   { href: "/transactions", label: "รายการ", icon: ListChecks },
+  { href: "/checklist", label: "เตรียมยื่น", icon: ClipboardCheck },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

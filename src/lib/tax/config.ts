@@ -2,6 +2,19 @@
  * กฎภาษีเก็บเป็นข้อมูลต่อปีภาษี (พ.ศ.) ไม่ฝังในโค้ดคำนวณ
  * verified:false = ยังไม่ได้ตรวจกับประกาศกรมสรรพากรปีนั้น ต้องตรวจก่อนใช้งานจริง
  */
+export type ExtraKind =
+  | "healthSelf" | "healthParents" | "pension" | "pvd" | "rmf" | "nsf" | "thaiesg" | "thaiesgx"
+  | "homeLoan" | "socialEnterprise" | "donation" | "donation2x" | "custom";
+
+export type ExtraRule = {
+  label: string;
+  hint: string;
+  cap?: number; // เพดานเป็นบาท
+  pctOfIncome?: number; // เพดานเป็น % ของเงินได้ (ใช้ค่าที่น้อยกว่าระหว่าง cap กับ %)
+  group?: "retire"; // กลุ่มที่มีเพดานรวมร่วมกัน
+  donation?: 1 | 2; // บริจาค: คูณ 1 หรือ 2 เท่า แต่รวมกันไม่เกิน 10% ของเงินได้หลังหักค่าใช้จ่ายและลดหย่อนอื่น
+};
+
 export type TaxRules = {
   verified: boolean;
   note: string;
@@ -20,6 +33,9 @@ export type TaxRules = {
     lifeInsuranceCap: number;
   };
   alternativeMinimumTax: { enabled: boolean; rate: number; threshold: number };
+  extras: Record<ExtraKind, ExtraRule>;
+  retireGroupCap: number;
+  donationPctCap: number;
 };
 
 const BASE: TaxRules = {
@@ -48,12 +64,35 @@ const BASE: TaxRules = {
     socialSecurityCap: 9_000,
     lifeInsuranceCap: 100_000,
   },
-  alternativeMinimumTax: { enabled: true, rate: 0.005, threshold: 120_000 },
+  // ปิดไว้ก่อน: ยังไม่ได้ตรวจเงื่อนไขกับกรมสรรพากร เปิดคืนเมื่อยืนยันกฎและเพิ่มเทสต์จากตัวอย่างทางการแล้ว
+  alternativeMinimumTax: { enabled: false, rate: 0.005, threshold: 120_000 },
+  // ค่าตัวอย่างจากคู่มือสรุปสิทธิลดหย่อน ต้องตรวจกับประกาศกรมสรรพากรปีนั้นก่อนใช้จริง
+  retireGroupCap: 500_000,
+  donationPctCap: 0.1,
+  extras: {
+    healthSelf: { label: "เบี้ยประกันสุขภาพตนเอง", hint: "ไม่เกิน 25,000", cap: 25_000 },
+    healthParents: { label: "เบี้ยประกันสุขภาพบิดามารดา", hint: "ไม่เกิน 15,000", cap: 15_000 },
+    pension: { label: "ประกันชีวิตแบบบำนาญ", hint: "15% ของเงินได้ ไม่เกิน 200,000", cap: 200_000, pctOfIncome: 0.15, group: "retire" },
+    pvd: { label: "กองทุนสำรองเลี้ยงชีพ / กบข.", hint: "15% ของเงินเดือน ไม่เกิน 500,000", cap: 500_000, pctOfIncome: 0.15, group: "retire" },
+    rmf: { label: "กองทุน RMF", hint: "30% ของเงินได้ ไม่เกิน 500,000", cap: 500_000, pctOfIncome: 0.3, group: "retire" },
+    nsf: { label: "กองทุนการออมแห่งชาติ (กอช.)", hint: "ไม่เกิน 30,000", cap: 30_000, group: "retire" },
+    thaiesg: { label: "กองทุน Thai ESG", hint: "30% ของเงินได้ ไม่เกิน 300,000", cap: 300_000, pctOfIncome: 0.3 },
+    thaiesgx: { label: "Thai ESGX (สับเปลี่ยนจาก LTF)", hint: "ไม่เกิน 50,000", cap: 50_000 },
+    homeLoan: { label: "ดอกเบี้ยเงินกู้ซื้อที่อยู่อาศัย", hint: "ไม่เกิน 100,000", cap: 100_000 },
+    socialEnterprise: { label: "เงินลงทุนวิสาหกิจเพื่อสังคม", hint: "ไม่เกิน 100,000", cap: 100_000 },
+    donation: { label: "เงินบริจาคทั่วไป", hint: "นับ 1 เท่า รวมไม่เกิน 10% ของเงินได้หลังหักค่าใช้จ่ายและลดหย่อน", donation: 1 },
+    donation2x: { label: "บริจาคการศึกษา/กีฬา/พัฒนาสังคม (e-Donation)", hint: "นับ 2 เท่า รวมไม่เกิน 10% เช่นกัน", donation: 2 },
+    custom: { label: "ลดหย่อนอื่น ๆ (ไม่จำกัดเพดาน)", hint: "แอปไม่ตรวจเพดานให้ ตรวจเอง" },
+  },
 };
 
 export const TAX_YEARS: Record<number, TaxRules> = {
   2568: BASE,
-  2569: { ...BASE, note: "ปี 2569 ใช้ค่าเดียวกับ 2568 ชั่วคราว ต้องตรวจประกาศใหม่" },
+  2569: {
+    ...BASE,
+    note: "ปี 2569 (ยื่นต้นปี 2570): เพดานลดหย่อนประกันสังคมปรับเป็น 10,500 บาท ตามเพดานค่าจ้าง ม.33 ที่ 17,500 บาท/เดือน (ตรวจแล้ว) ค่าอื่นยังใช้ชุดเดียวกับ 2568 ต้องตรวจประกาศใหม่",
+    deductions: { ...BASE.deductions, socialSecurityCap: 10_500 },
+  },
 };
 
 export function getRules(taxYear: number): TaxRules {

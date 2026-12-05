@@ -16,6 +16,7 @@ export function seedData(): { profile: Profile; txs: Omit<Tx, "id">[] } {
     marital: "single",
     socialSecurity: 0,
     taxBucket: 15000,
+    monthlyIncomeEstimate: 55000,
   };
   const txs: Omit<Tx, "id">[] = [];
   // รายรับย้อนหลัง 11 เดือน (ครอบคลุมต้นปีถึงปัจจุบัน) (ค่าจ้างงานอิสระรายเดือน + ขายของ + เงินจากแม่ที่ไม่นับภาษี)

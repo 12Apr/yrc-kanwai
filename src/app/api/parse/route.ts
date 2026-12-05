@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   try {
     const system = `You convert one Thai bookkeeping sentence into JSON. Output JSON only, no prose.
 Schema: {"kind":"income"|"expense","amount":number,"category":one of ${JSON.stringify(EXPENSE_CATEGORIES)} (expense only),"incomeType":one of ${JSON.stringify(INCOME_TYPES)} (income only),"withheld":number|null,"confidence":"high"|"low"}.
-Rules: money from family/own accounts/friends repaying/loan return/refund is NOT taxable income. If family sends money as payment for work, or you are unsure, use incomeType "unknown" and confidence "low". Never compute tax. Never invent amounts.`;
+Rules: money from family/own accounts/friends repaying/loan return/refund is NOT taxable income. If family sends money as payment for work, or you are unsure, use incomeType "unknown" and confidence "low". Money the user sends out to others ("โอนให้", paying subcontractors / "ค่าจ้างช่วง") is an expense, not income. Selling goods ("ขายของได้") is income of type "selling". Never compute tax. Never invent amounts.`;
 
     let out = "";
     if (gemini) {

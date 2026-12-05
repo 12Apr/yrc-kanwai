@@ -33,6 +33,22 @@ describe("parseWithRules", () => {
     expect(p.withheld).toBe(300);
   });
 
+  it("ขายของได้ = รายรับขายของ", () => {
+    expect(parseWithRules("ขายของได้ 1,200 บาท")).toMatchObject({ kind: "income", amount: 1200, incomeType: "selling" });
+  });
+
+  it("ค่าจ้างช่วง (จ่ายให้คนอื่น) = ต้นทุนงาน ไม่ใช่รายรับ", () => {
+    expect(parseWithRules("ค่าจ้างช่วงตัดต่อ 2000")).toMatchObject({ kind: "expense", amount: 2000, category: "ต้นทุนงาน" });
+  });
+
+  it("โอนให้เพื่อน = รายจ่าย", () => {
+    expect(parseWithRules("โอนให้เพื่อน 500")).toMatchObject({ kind: "expense", amount: 500 });
+  });
+
+  it("ลูกค้าจ่ายค่าจ้าง ยังเป็นรายรับ", () => {
+    expect(parseWithRules("ลูกค้าจ่ายค่างาน 10000").kind).toBe("income");
+  });
+
   it("เลขไทย", () => {
     expect(parseWithRules("ค่าข้าว ๑๒๐").amount).toBe(120);
   });

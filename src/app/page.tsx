@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, PiggyBank, CalendarDays, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
 import { QuickAdd } from "@/components/quick-add";
 import { useData } from "@/lib/data-context";
 import { dataConfidence, estimateYear, monthSummary, todayStr, weekSummary } from "@/lib/tax/estimate";
@@ -61,6 +62,17 @@ export default function Dashboard() {
           )}
         </CardContent>
       </Card>
+
+      {(est.openingSource === "missing" || est.openingSource === "assumed") && (
+        <OpeningCard
+          source={est.openingSource}
+          assumed={est.opening}
+          firstDate={est.firstDate}
+          onSave={(v) => saveProfile({ ...profile, openingIncome: v })}
+        />
+      )}
+
+      <QuickAdd />
 
       {/* ความมั่นใจของข้อมูล */}
       <Card>
@@ -147,8 +159,6 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
-      <QuickAdd />
-
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">รายการล่าสุด</CardTitle>
@@ -184,6 +194,26 @@ export default function Dashboard() {
         ตัวเลขภาษีเป็นการประมาณการเพื่อวางแผน ไม่ใช่คำปรึกษาภาษี กฎภาษีในเดโมเป็นค่าตัวอย่าง ควรตรวจกับกรมสรรพากรก่อนใช้งานจริง
       </p>
     </div>
+  );
+}
+
+function OpeningCard({ source, assumed, firstDate, onSave }: { source: "missing" | "assumed"; assumed: number; firstDate: string | null; onSave: (v: number) => void }) {
+  const [v, setV] = useState("");
+  return (
+    <Card className="border-warm/40 bg-warm-soft">
+      <CardContent className="space-y-2 p-4 text-sm">
+        <p className="font-semibold text-warm">
+          {source === "missing"
+            ? `ข้อมูลเริ่มตั้งแต่ ${firstDate ? thDate(firstDate) : "เร็วๆ นี้"} ยังไม่รู้รายได้ก่อนหน้า ภาษีอาจต่ำกว่าจริง`
+            : `ใช้รายได้ต่อเดือนจาก Onboarding ประมาณช่วงก่อนเริ่มจด (≈ ${num(assumed)} บาท)`}
+        </p>
+        <p className="text-xs text-muted-foreground">ใส่รายได้ปีนี้ก่อนเริ่มใช้แอป (ประมาณ) เพื่อให้ประมาณภาษีแม่นขึ้น</p>
+        <div className="flex gap-2">
+          <Input inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="เช่น 250000 (ใส่ 0 ถ้าไม่มี)" aria-label="รายได้ก่อนเริ่มจด" />
+          <Button disabled={v === ""} onClick={() => onSave(Math.max(0, parseFloat(v.replace(/,/g, "")) || 0))}>บันทึก</Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

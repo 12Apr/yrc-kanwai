@@ -65,7 +65,7 @@ export default function Onboarding() {
   }, [monthly, withheldPct, p]);
 
   async function finish() {
-    await saveProfile({ ...p, onboarded: true });
+    await saveProfile({ ...p, onboarded: true, monthlyIncomeEstimate: numField(monthly) });
     router.replace("/");
   }
 

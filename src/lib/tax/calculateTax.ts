@@ -1,4 +1,4 @@
-import { getRules, type TaxRules } from "./config";
+import { getRules, type ExtraKind, type TaxRules } from "./config";
 
 /** ฟังก์ชันล้วน (pure): ไม่แตะฐานข้อมูล ไม่ใช้ AI ทดสอบด้วยเทสต์ได้ */
 
@@ -11,7 +11,10 @@ export type DeductionInput = {
   socialSecurity: number;
   lifeInsurance: number;
   other: number;
+  extras?: { kind: ExtraKind; amount: number }[];
 };
+
+export type ExtraLine = { kind: ExtraKind; label: string; entered: number; allowed: number; limited: boolean };
 
 export type TaxInput = {
   salary: number; // 40(1)
@@ -35,6 +38,7 @@ export type TaxResult = {
   taxByBrackets: number;
   tax: number;
   minimumTaxApplied: boolean;
+  extraLines: ExtraLine[];
   withheld: number;
   payable: number;
   effectiveRate: number; // tax / assessable
@@ -54,6 +58,59 @@ export function progressiveTax(net: number, rules: TaxRules): { tax: number; lin
     prev = b.upTo;
   }
   return { tax, lines };
+}
+
+/** ลดหย่อนที่ผู้ใช้เพิ่มเอง: คิดตามเพดานรายประเภท กลุ่มเกษียณรวมกัน และบริจาคไม่เกิน % ของเงินได้หลังหักอื่น */
+export function applyExtras(
+  extras: { kind: ExtraKind; amount: number }[] | undefined,
+  r: TaxRules,
+  ctx: { incomeBase: number; salary: number; baseBeforeDonation: number },
+): { total: number; nonDonation: number; lines: ExtraLine[] } {
+  const sums = new Map<ExtraKind, number>();
+  for (const e of extras ?? []) {
+    if (!r.extras[e.kind]) continue;
+    sums.set(e.kind, (sums.get(e.kind) ?? 0) + Math.max(0, e.amount || 0));
+  }
+  const lines: ExtraLine[] = [];
+  let retire = 0;
+  let nonDonation = 0;
+  let donationRaw = 0;
+  const donationKinds: ExtraKind[] = [];
+
+  for (const [kind, entered] of sums) {
+    const rule = r.extras[kind];
+    if (rule.donation) {
+      donationRaw += entered * rule.donation;
+      donationKinds.push(kind);
+      continue;
+    }
+    const base = kind === "pvd" ? ctx.salary : ctx.incomeBase;
+    let allowed = entered;
+    if (rule.cap !== undefined) allowed = Math.min(allowed, rule.cap);
+    if (rule.pctOfIncome !== undefined) allowed = Math.min(allowed, base * rule.pctOfIncome);
+    if (rule.group === "retire") {
+      const room = Math.max(0, r.retireGroupCap - retire);
+      allowed = Math.min(allowed, room);
+      retire += allowed;
+    }
+    allowed = Math.max(0, Math.round(allowed));
+    nonDonation += allowed;
+    lines.push({ kind, label: rule.label, entered, allowed, limited: allowed < entered });
+  }
+
+  let donationAllowed = 0;
+  if (donationKinds.length) {
+    const room = Math.max(0, (ctx.baseBeforeDonation - nonDonation) * r.donationPctCap);
+    donationAllowed = Math.round(Math.min(donationRaw, room));
+    for (const kind of donationKinds) {
+      const entered = sums.get(kind) ?? 0;
+      const mult = r.extras[kind].donation ?? 1;
+      const share = donationRaw > 0 ? (entered * mult) / donationRaw : 0;
+      const allowed = Math.round(donationAllowed * share);
+      lines.push({ kind, label: r.extras[kind].label, entered, allowed, limited: allowed < entered * mult });
+    }
+  }
+  return { total: nonDonation + donationAllowed, nonDonation, lines };
 }
 
 export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
@@ -81,7 +138,7 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   // ลดหย่อน
   const d = input.deductions;
   const dd = r.deductions;
-  const deductionsTotal =
+  const baseDeductions =
     dd.personal +
     (d.married && d.spouseNoIncome ? dd.spouse : 0) +
     pos(d.children) * dd.child +
@@ -90,6 +147,12 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
     Math.min(pos(d.socialSecurity), dd.socialSecurityCap) +
     Math.min(pos(d.lifeInsurance), dd.lifeInsuranceCap) +
     pos(d.other);
+  const ex = applyExtras(d.extras, r, {
+    incomeBase: assessable,
+    salary,
+    baseBeforeDonation: Math.max(0, assessable - expenseDeduction - baseDeductions),
+  });
+  const deductionsTotal = baseDeductions + ex.total;
 
   const netIncome = Math.max(0, assessable - expenseDeduction - deductionsTotal);
   const { tax: taxByBrackets, lines } = progressiveTax(netIncome, r);
@@ -117,6 +180,7 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
     taxByBrackets: Math.round(taxByBrackets),
     tax,
     minimumTaxApplied,
+    extraLines: ex.lines,
     withheld,
     payable: Math.max(0, tax - withheld),
     effectiveRate: assessable > 0 ? tax / assessable : 0,

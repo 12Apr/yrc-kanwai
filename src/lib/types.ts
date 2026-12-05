@@ -52,6 +52,8 @@ export type Tx = {
   withheld?: number;
 };
 
+export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number };
+
 export type Profile = {
   taxYear: number; // พ.ศ.
   onboarded: boolean;
@@ -67,6 +69,16 @@ export type Profile = {
   sellingExpenseMode: "flat" | "actual";
   /** เงินที่ผู้ใช้กันเข้า "ถังสำรองภาษี" แล้ว */
   taxBucket: number;
+  /** รายได้ต่อเดือนโดยประมาณ (ตอบตอน Onboarding) ใช้ประมาณช่วงก่อนเริ่มจด */
+  monthlyIncomeEstimate: number;
+  /** รายได้ปีนี้ก่อนเริ่มใช้แอป null = ยังไม่ได้ระบุ */
+  openingIncome: number | null;
+  /** สถานะติ๊กในเช็กลิสต์เตรียมยื่นภาษี */
+  checklist: Record<string, boolean>;
+  /** กองเงินที่ผู้ใช้วางแผนแบ่ง (แค่แผน ไม่ได้แยกเงินจริง) */
+  piles: Pile[];
+  pileBase: "cashIn" | "usable" | "custom";
+  pileCustomBase: number;
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -83,4 +95,10 @@ export const DEFAULT_PROFILE: Profile = {
   otherDeductions: 0,
   sellingExpenseMode: "flat",
   taxBucket: 0,
+  monthlyIncomeEstimate: 0,
+  openingIncome: null,
+  checklist: {},
+  piles: [],
+  pileBase: "usable",
+  pileCustomBase: 0,
 };

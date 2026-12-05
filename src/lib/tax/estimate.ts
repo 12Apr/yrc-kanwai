@@ -42,6 +42,24 @@ function dayOfYear(d: Date) {
   return Math.floor((d.getTime() - start.getTime()) / 86_400_000);
 }
 
+const PRIMARY_ORDER = ["salary", "freelance", "selling", "interest", "rent"] as const;
+export type PrimaryType = (typeof PRIMARY_ORDER)[number];
+export function primaryType(profile: Profile): PrimaryType {
+  return PRIMARY_ORDER.find((t) => profile.sources.includes(t)) ?? "freelance";
+}
+
+function firstIncomeDate(txs: Tx[], year: number): string | null {
+  let first: string | null = null;
+  for (const x of txs) {
+    if (x.kind !== "income" || !x.date.startsWith(String(year))) continue;
+    if (INCOME_TYPE_INFO[x.incomeType ?? "unknown"].taxable === false) continue;
+    if (!first || x.date < first) first = x.date;
+  }
+  return first;
+}
+
+export type OpeningSource = "none" | "user" | "assumed" | "missing";
+
 export type YearEstimate = {
   low: TaxResult;
   mid: TaxResult;
@@ -54,14 +72,47 @@ export type YearEstimate = {
   /** เป้าหมายเงินที่ควรกันสะสมถึงวันนี้ */
   bucketTarget: number;
   unknownCount: number;
+  /** รายได้ช่วงก่อนเริ่มจดที่นำมารวม และที่มาของตัวเลข */
+  opening: number;
+  openingSource: OpeningSource;
+  firstDate: string | null;
 };
 
+/**
+ * คาดการณ์รายได้ทั้งปี = ที่จดแล้ว + (อัตรารายได้ต่อวันตั้งแต่เริ่มจด × วันที่เหลือของปี) + รายได้ช่วงก่อนเริ่มจด
+ * ช่วงก่อนเริ่มจด (ถ้าเริ่มจดช้ากว่าต้นปีเกิน ~1 เดือน) ใช้ยอดที่ผู้ใช้ระบุ,
+ * ถ้าไม่ระบุใช้รายได้ต่อเดือนจาก Onboarding ประมาณให้, ถ้าไม่มีทั้งสองอย่างจะแจ้งว่า "ขาดข้อมูล"
+ */
 export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): YearEstimate {
   const year = today.getFullYear();
   const ytd = ytdTotals(txs, year);
-  const total = new Date(year, 11, 31).getTime() - new Date(year, 0, 0).getTime();
-  const fraction = Math.max(dayOfYear(today), 30) / Math.round(total / 86_400_000);
-  const scale = 1 / fraction;
+  const isLeap = new Date(year, 1, 29).getMonth() === 1;
+  const daysInYear = isLeap ? 366 : 365;
+  const doy = dayOfYear(today);
+  const remaining = Math.max(0, daysInYear - doy);
+
+  const firstDate = firstIncomeDate(txs, year);
+  let activeDays = 30;
+  let gapDays = 0;
+  if (firstDate) {
+    const [fy, fm, fd] = firstDate.split("-").map(Number);
+    const firstDoy = dayOfYear(new Date(fy, fm - 1, fd));
+    activeDays = Math.max(30, doy - firstDoy + 1);
+    gapDays = Math.max(0, firstDoy - 1);
+  }
+  const futureScale = 1 + remaining / activeDays; // ยอดที่จดแล้ว → ทั้งปี
+
+  let opening = 0;
+  let openingSource: OpeningSource = "none";
+  if (profile.openingIncome != null) {
+    opening = Math.max(0, profile.openingIncome);
+    openingSource = "user";
+  } else if (firstDate && gapDays > 31) {
+    if (profile.monthlyIncomeEstimate > 0) {
+      opening = profile.monthlyIncomeEstimate * (gapDays / 30.4);
+      openingSource = "assumed";
+    } else openingSource = "missing";
+  }
 
   const married = profile.marital === "married";
   const deductions = {
@@ -74,23 +125,33 @@ export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): Y
     lifeInsurance: profile.lifeInsurance,
     other: profile.otherDeductions,
   };
+  const pt = primaryType(profile);
 
-  const calc = (mult: number, includeUnknown: boolean) =>
-    calculateTax(
+  const calc = (mult: number, includeUnknown: boolean) => {
+    const base = {
+      salary: ytd.salary * futureScale,
+      // เงินที่ยังไม่แน่ใจ: กันเผื่อโดยนับเป็นงานอิสระ (ค่าสูง/กลาง) ไม่นับในค่าต่ำ
+      freelance: (ytd.freelance + (includeUnknown ? ytd.unknown : 0)) * futureScale,
+      selling: ytd.selling * futureScale,
+      interest: ytd.interest * futureScale,
+      rent: ytd.rent * futureScale,
+    };
+    base[pt] += opening;
+    return calculateTax(
       {
-        salary: ytd.salary * scale * mult,
-        // เงินที่ยังไม่แน่ใจ: กันเผื่อโดยนับเป็นงานอิสระ (ค่าสูง/กลาง) ไม่นับในค่าต่ำ
-        freelance: (ytd.freelance + (includeUnknown ? ytd.unknown : 0)) * scale * mult,
-        selling: ytd.selling * scale * mult,
-        interest: ytd.interest * scale * mult,
-        rent: ytd.rent * scale * mult,
+        salary: base.salary * mult,
+        freelance: base.freelance * mult,
+        selling: base.selling * mult,
+        interest: base.interest * mult,
+        rent: base.rent * mult,
         sellingMode: profile.sellingExpenseMode,
-        sellingActualExpense: ytd.actualCost * scale * mult,
+        sellingActualExpense: ytd.actualCost * futureScale * mult,
         deductions,
-        withheld: ytd.withheld * scale * mult,
+        withheld: ytd.withheld * futureScale * mult,
       },
       profile.taxYear,
     );
+  };
 
   const low = calc(0.85, false);
   const mid = calc(1, true);
@@ -98,10 +159,10 @@ export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): Y
 
   const ytdTaxable = ytd.salary + ytd.freelance + ytd.selling + ytd.interest + ytd.rent + ytd.unknown;
   const reserveRate = high.assessable > 0 ? high.tax / high.assessable : 0;
-  const bucketTarget = Math.max(0, Math.round(reserveRate * ytdTaxable - ytd.withheld));
+  const bucketTarget = Math.max(0, Math.round(reserveRate * (ytdTaxable + opening) - ytd.withheld));
   const unknownCount = txs.filter((x) => x.kind === "income" && (x.incomeType ?? "unknown") === "unknown").length;
 
-  return { low, mid, high, reserveRate, ytd, ytdTaxable, ytdWithheld: ytd.withheld, bucketTarget, unknownCount };
+  return { low, mid, high, reserveRate, ytd, ytdTaxable, ytdWithheld: ytd.withheld, bucketTarget, unknownCount, opening, openingSource, firstDate };
 }
 
 export type MonthSummary = {
