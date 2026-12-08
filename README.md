@@ -55,4 +55,4 @@ Next.js · React · TypeScript · Tailwind CSS · Supabase (ล็อกอิ�
 
 ## ทีมผู้พัฒนา
 
-โครงงานเข้าร่วมการแข่งขัน Coding YRC Contest 2026 ทีม 3 คน
+โครงงานเข้าร่วมการแข่งขัน Coding YRC Contest 2026
