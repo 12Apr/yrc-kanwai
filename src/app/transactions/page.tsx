@@ -12,7 +12,7 @@ import { INCOME_TYPES, INCOME_TYPE_INFO, type IncomeType } from "@/lib/types";
 import { num, thDate } from "@/lib/utils";
 
 function List() {
-  const { txs, updateTx, removeTx, resetAll, mode } = useData();
+  const { txs, updateTx, removeTx, resetAll } = useData();
   const sp = useSearchParams();
   const [only, setOnly] = useState(sp.get("filter") === "unknown");
   const list = only ? txs.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown") : txs;
@@ -78,7 +78,7 @@ function List() {
 
       <div className="text-center">
         <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => confirm("ลบข้อมูลทั้งหมดของคุณ?") && resetAll()}>
-          ลบข้อมูลของฉันทั้งหมด{mode === "local" ? " (ในเบราว์เซอร์นี้)" : ""}
+          ลบข้อมูลของฉันทั้งหมด
         </Button>
       </div>
     </div>

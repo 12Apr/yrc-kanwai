@@ -1,9 +1,8 @@
-import { getSupabase, hasSupabase } from "./supabase";
+import { getSupabase } from "./supabase";
 import { DEFAULT_PROFILE, type Profile, type Tx } from "./types";
 
-/** ชั้นเก็บข้อมูล: Supabase (มี env) หรือ localStorage (โหมดเดโม) */
+/** ชั้นเก็บข้อมูล: เรียก /api/* (Drizzle + Postgres) พร้อม access token ของผู้ใช้ที่ล็อกอินด้วย Google */
 export interface DataStore {
-  mode: "local" | "supabase";
   list(): Promise<Tx[]>;
   add(t: Omit<Tx, "id">): Promise<Tx>;
   addMany(ts: Omit<Tx, "id">[]): Promise<void>;
@@ -14,128 +13,75 @@ export interface DataStore {
   clear(): Promise<void>;
 }
 
-const TX_KEY = "ruko.txs.v1";
-const PROFILE_KEY = "ruko.profile.v1";
-const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2));
-
-function localStore(): DataStore {
-  const read = (): Tx[] => {
-    try {
-      return JSON.parse(localStorage.getItem(TX_KEY) || "[]");
-    } catch {
-      return [];
-    }
-  };
-  const write = (t: Tx[]) => localStorage.setItem(TX_KEY, JSON.stringify(t));
-  return {
-    mode: "local",
-    async list() {
-      return read();
-    },
-    async add(t) {
-      const x = { ...t, id: uid() };
-      write([x, ...read()]);
-      return x;
-    },
-    async addMany(ts) {
-      write([...ts.map((t) => ({ ...t, id: uid() })), ...read()]);
-    },
-    async update(id, patch) {
-      write(read().map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    },
-    async remove(id) {
-      write(read().filter((x) => x.id !== id));
-    },
-    async getProfile() {
-      try {
-        const raw = localStorage.getItem(PROFILE_KEY);
-        return raw ? { ...DEFAULT_PROFILE, ...JSON.parse(raw) } : { ...DEFAULT_PROFILE };
-      } catch {
-        return { ...DEFAULT_PROFILE };
-      }
-    },
-    async saveProfile(p) {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-    },
-    async clear() {
-      localStorage.removeItem(TX_KEY);
-      localStorage.removeItem(PROFILE_KEY);
-    },
-  };
-}
-
-type Row = {
-  id: string;
-  kind: "income" | "expense";
-  amount: number;
-  category: string;
-  date: string;
-  income_type: Tx["incomeType"] | null;
-  note: string | null;
-  withheld: number | null;
-};
-const fromRow = (r: Row): Tx => ({
-  id: r.id,
-  kind: r.kind,
-  amount: Number(r.amount),
-  category: r.category,
-  date: r.date,
-  incomeType: r.income_type ?? undefined,
-  note: r.note ?? undefined,
-  withheld: r.withheld ? Number(r.withheld) : undefined,
-});
-const toRow = (t: Partial<Tx>) => ({
-  ...(t.kind !== undefined && { kind: t.kind }),
-  ...(t.amount !== undefined && { amount: t.amount }),
-  ...(t.category !== undefined && { category: t.category }),
-  ...(t.date !== undefined && { date: t.date }),
-  ...(t.incomeType !== undefined && { income_type: t.incomeType }),
-  ...(t.note !== undefined && { note: t.note }),
-  ...(t.withheld !== undefined && { withheld: t.withheld }),
-});
-
-function supabaseStore(): DataStore {
+export async function api<T>(path: string, method = "GET", body?: unknown, retried = false): Promise<T> {
   const sb = getSupabase();
-  return {
-    mode: "supabase",
-    async list() {
-      const { data, error } = await sb.from("transactions").select("*").order("date", { ascending: false });
-      if (error) throw error;
-      return (data as Row[]).map(fromRow);
-    },
-    async add(t) {
-      const { data, error } = await sb.from("transactions").insert(toRow(t)).select().single();
-      if (error) throw error;
-      return fromRow(data as Row);
-    },
-    async addMany(ts) {
-      const { error } = await sb.from("transactions").insert(ts.map(toRow));
-      if (error) throw error;
-    },
-    async update(id, patch) {
-      const { error } = await sb.from("transactions").update(toRow(patch)).eq("id", id);
-      if (error) throw error;
-    },
-    async remove(id) {
-      const { error } = await sb.from("transactions").delete().eq("id", id);
-      if (error) throw error;
-    },
-    async getProfile() {
-      const { data } = await sb.from("profiles").select("data").maybeSingle();
-      return { ...DEFAULT_PROFILE, ...((data?.data as Partial<Profile>) ?? {}) };
-    },
-    async saveProfile(p) {
-      const { data: u } = await sb.auth.getUser();
-      const { error } = await sb.from("profiles").upsert({ user_id: u.user!.id, data: p });
-      if (error) throw error;
-    },
-    async clear() {
-      await sb.from("transactions").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-      await sb.from("profiles").delete().neq("user_id", "00000000-0000-0000-0000-000000000000");
-    },
-  };
+  const { data } = await sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("not signed in");
+  const res = await fetch(path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  // token หมดอายุ → ขอ token ใหม่แล้วลองอีกครั้งเดียว
+  if (res.status === 401 && !retried) {
+    const r = await sb.auth.refreshSession();
+    if (r.data.session) return api<T>(path, method, body, true);
+  }
+  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+  return res.json() as Promise<T>;
 }
 
 export function createStore(): DataStore {
-  return hasSupabase ? supabaseStore() : localStore();
+  return {
+    async list() {
+      return (await api<{ txs: Tx[] }>("/api/tx")).txs;
+    },
+    async add(t) {
+      return (await api<{ txs: Tx[] }>("/api/tx", "POST", { tx: t })).txs[0];
+    },
+    async addMany(ts) {
+      for (let i = 0; i < ts.length; i += 500) await api("/api/tx", "POST", { txs: ts.slice(i, i + 500) });
+    },
+    async update(id, patch) {
+      const { id: _id, ...rest } = patch;
+      void _id;
+      await api(`/api/tx/${id}`, "PATCH", rest);
+    },
+    async remove(id) {
+      await api(`/api/tx/${id}`, "DELETE");
+    },
+    async getProfile() {
+      const { profile } = await api<{ profile: Partial<Profile> | null }>("/api/profile");
+      return { ...DEFAULT_PROFILE, ...(profile ?? {}) };
+    },
+    async saveProfile(p) {
+      await api("/api/profile", "PUT", { profile: p });
+    },
+    async clear() {
+      await api("/api/me", "DELETE");
+    },
+  };
+}
+
+/** ข้อมูลเก่าที่เคยเก็บใน localStorage (ก่อนย้ายมาใช้ฐานข้อมูล) */
+const LEGACY_TX = "ruko.txs.v1";
+const LEGACY_PROFILE = "ruko.profile.v1";
+export function readLegacy(): { txs: Omit<Tx, "id">[]; profile: Profile | null } | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const t = localStorage.getItem(LEGACY_TX);
+    const p = localStorage.getItem(LEGACY_PROFILE);
+    if (!t && !p) return null;
+    const txs = (t ? JSON.parse(t) : []) as Tx[];
+    return { txs: txs.map(({ id: _id, ...x }) => (void _id, x)), profile: p ? { ...DEFAULT_PROFILE, ...JSON.parse(p) } : null };
+  } catch {
+    return null;
+  }
+}
+export function clearLegacy() {
+  try {
+    localStorage.removeItem(LEGACY_TX);
+    localStorage.removeItem(LEGACY_PROFILE);
+  } catch {}
 }

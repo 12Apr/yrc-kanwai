@@ -5,7 +5,8 @@ import { getRules, type ExtraKind, type TaxRules } from "./config";
 export type DeductionInput = {
   married: boolean;
   spouseNoIncome: boolean;
-  children: number;
+  children: number; // บุตร 30,000/คน
+  childrenNew?: number; // บุตรคนที่ 2+ เกิดตั้งแต่ปี 2561 60,000/คน
   parents: number;
   disabledCare: number;
   socialSecurity: number;
@@ -22,6 +23,11 @@ export type TaxInput = {
   selling: number; // 40(8)
   interest: number; // 40(4)
   rent: number; // 40(5)
+  rentRate?: number; // อัตราเหมาค่าเช่าตามชนิดทรัพย์สิน (ไม่ระบุ = ค่าเริ่มต้นใน config)
+  royalty?: number; // 40(3) ลิขสิทธิ์/สิทธิ
+  profMed?: number; // 40(6) ประกอบโรคศิลปะ
+  profOther?: number; // 40(6) วิชาชีพอิสระอื่น
+  contract?: number; // 40(7) รับเหมาก่อสร้าง
   sellingMode: "flat" | "actual";
   sellingActualExpense?: number;
   deductions: DeductionInput;
@@ -64,7 +70,7 @@ export function progressiveTax(net: number, rules: TaxRules): { tax: number; lin
 export function applyExtras(
   extras: { kind: ExtraKind; amount: number }[] | undefined,
   r: TaxRules,
-  ctx: { incomeBase: number; salary: number; baseBeforeDonation: number },
+  ctx: { incomeBase: number; salary: number; baseBeforeDonation: number; lifeAllowed?: number },
 ): { total: number; nonDonation: number; lines: ExtraLine[] } {
   const sums = new Map<ExtraKind, number>();
   for (const e of extras ?? []) {
@@ -87,6 +93,8 @@ export function applyExtras(
     const base = kind === "pvd" ? ctx.salary : ctx.incomeBase;
     let allowed = entered;
     if (rule.cap !== undefined) allowed = Math.min(allowed, rule.cap);
+    // ประกันชีวิต + ประกันสุขภาพตนเอง รวมกันไม่เกิน 100,000
+    if (kind === "healthSelf") allowed = Math.min(allowed, Math.max(0, r.deductions.lifeInsuranceCap - (ctx.lifeAllowed ?? 0)));
     if (rule.pctOfIncome !== undefined) allowed = Math.min(allowed, base * rule.pctOfIncome);
     if (rule.group === "retire") {
       const room = Math.max(0, r.retireGroupCap - retire);
@@ -123,7 +131,12 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   const interest = pos(input.interest);
   const rent = pos(input.rent);
 
-  const assessable = salary + freelance + selling + interest + rent;
+  const royalty = pos(input.royalty ?? 0);
+  const profMed = pos(input.profMed ?? 0);
+  const profOther = pos(input.profOther ?? 0);
+  const contract = pos(input.contract ?? 0);
+
+  const assessable = salary + freelance + selling + interest + rent + royalty + profMed + profOther + contract;
 
   // ค่าใช้จ่าย
   const wageGross = salary + freelance;
@@ -132,8 +145,11 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
     input.sellingMode === "actual"
       ? Math.min(pos(input.sellingActualExpense ?? 0), selling)
       : selling * r.sellingFlatRate;
-  const rentExpense = rent * r.rentFlatRate;
-  const expenseDeduction = wageExpense + sellingExpense + rentExpense;
+  const rentExpense = rent * (input.rentRate ?? r.rentFlatRate);
+  const royaltyExpense = Math.min(royalty * r.royaltyExpense.rate, r.royaltyExpense.cap);
+  const profExpense = profMed * r.profMedRate + profOther * r.profOtherRate;
+  const contractExpense = contract * r.contractRate;
+  const expenseDeduction = wageExpense + sellingExpense + rentExpense + royaltyExpense + profExpense + contractExpense;
 
   // ลดหย่อน
   const d = input.deductions;
@@ -142,6 +158,7 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
     dd.personal +
     (d.married && d.spouseNoIncome ? dd.spouse : 0) +
     pos(d.children) * dd.child +
+    pos(d.childrenNew ?? 0) * dd.childNew +
     Math.min(pos(d.parents), dd.maxParents) * dd.parent +
     pos(d.disabledCare) * dd.disabled +
     Math.min(pos(d.socialSecurity), dd.socialSecurityCap) +
@@ -150,6 +167,7 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   const ex = applyExtras(d.extras, r, {
     incomeBase: assessable,
     salary,
+    lifeAllowed: Math.min(pos(d.lifeInsurance), dd.lifeInsuranceCap),
     baseBeforeDonation: Math.max(0, assessable - expenseDeduction - baseDeductions),
   });
   const deductionsTotal = baseDeductions + ex.total;
@@ -161,10 +179,11 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   let tax = taxByBrackets;
   let minimumTaxApplied = false;
   const amt = r.alternativeMinimumTax;
-  const income4to8 = freelance + selling + interest + rent;
-  if (amt.enabled && income4to8 > amt.threshold) {
+  const income4to8 = freelance + selling + interest + rent + royalty + profMed + profOther + contract;
+  if (amt.enabled && income4to8 >= amt.threshold) {
     const minTax = income4to8 * amt.rate;
-    if (taxByBrackets < minTax) {
+    // ภาษีขั้นต่ำไม่เกิน 5,000 ได้รับยกเว้น (ผลคือมีผลเมื่อเงินได้ 40(2)-(8) เกิน 1,000,000)
+    if (minTax > amt.exemptUpTo && taxByBrackets < minTax) {
       tax = minTax;
       minimumTaxApplied = true;
     }

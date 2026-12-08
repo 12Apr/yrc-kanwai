@@ -10,8 +10,8 @@ import { DataProvider } from "@/lib/data-context";
 import { AppShell } from "@/components/app-shell";
 
 export const metadata: Metadata = {
-  title: "รู้ก่อนยื่น กันไว้ก่อนจ่าย",
-  description: "จด → แยก → กัน: เห็นเงินที่ใช้ได้จริงหลังกันภาษี",
+  title: "กันไว้ - KunWai",
+  description: "จด แยก กัน: เห็นเงินที่ใช้ได้จริงหลังกันภาษี",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 

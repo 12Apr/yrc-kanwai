@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { parseWithRules, sanitizeAi } from "@/lib/parse";
+import { parseMany, sanitizeAi, type Parsed } from "@/lib/parse";
 import { EXPENSE_CATEGORIES, INCOME_TYPES } from "@/lib/types";
 
 /**
@@ -12,27 +12,36 @@ export async function POST(req: Request) {
   if (!text || typeof text !== "string" || text.length > 300) {
     return NextResponse.json({ error: "bad input" }, { status: 400 });
   }
-  const fallback = parseWithRules(text);
+  const fallback = { items: parseMany(text) };
   const gemini = process.env.GEMINI_API_KEY;
   const claude = process.env.ANTHROPIC_API_KEY;
   if (!gemini && !claude) return NextResponse.json(fallback);
+  // กฎทำงานก่อน เรียก AI เฉพาะเมื่อมีรายการที่กฎไม่แน่ใจ (ประหยัดและเร็วกว่า)
+  const unsure = (p: Parsed) => p.confidence === "low" || (p.kind === "expense" && p.category === "อื่น ๆ");
+  if (!fallback.items.some(unsure)) return NextResponse.json(fallback);
 
   try {
     const system = `You convert one Thai bookkeeping sentence into JSON. Output JSON only, no prose.
-Schema: {"kind":"income"|"expense","amount":number,"category":one of ${JSON.stringify(EXPENSE_CATEGORIES)} (expense only),"incomeType":one of ${JSON.stringify(INCOME_TYPES)} (income only),"withheld":number|null,"confidence":"high"|"low"}.
-Rules: money from family/own accounts/friends repaying/loan return/refund is NOT taxable income. If family sends money as payment for work, or you are unsure, use incomeType "unknown" and confidence "low". Money the user sends out to others ("โอนให้", paying subcontractors / "ค่าจ้างช่วง") is an expense, not income. Selling goods ("ขายของได้") is income of type "selling". Never compute tax. Never invent amounts.`;
+The sentence may contain SEVERAL entries (e.g. "แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100"): split them, one object per entry, in order.
+Output: {"items":[ENTRY,...]} where ENTRY = {"note":the part of the sentence for this entry,"kind":"income"|"expense","amount":number,"category":one of ${JSON.stringify(EXPENSE_CATEGORIES)} (expense only),"incomeType":one of ${JSON.stringify(INCOME_TYPES)} (income only),"withheld":number|null,"confidence":"high"|"low"}.
+Rules: A person (mother, sibling, friend, partner, client) who transfers/gives money TO the user ("แม่โอน…", "พี่ให้ค่าข้าว") is income: relatives/friends giving money = incomeType "family"; clients paying for work = "freelance". Pay from an employer such as overtime (โอที/OT), bonus, allowance is income of incomeType "salary". Max 10 entries.
+Examples:
+"แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100" -> {"items":[{"note":"แม่โอนค่านวด 500","kind":"income","amount":500,"incomeType":"family","confidence":"high"},{"note":"พี่ให้ค่าข้าว 100","kind":"income","amount":100,"incomeType":"family","confidence":"high"}]}
+"ไอศกรีม 55 ได้ค่าสอนพิเศษ 800 รถเมล์ 15" -> {"items":[{"note":"ไอศกรีม 55","kind":"expense","amount":55,"category":"อาหาร","confidence":"high"},{"note":"ได้ค่าสอนพิเศษ 800","kind":"income","amount":800,"incomeType":"freelance","confidence":"high"},{"note":"รถเมล์ 15","kind":"expense","amount":15,"category":"เดินทาง","confidence":"high"}]}
+"ลูกค้าโอนค่าออกแบบ 10000 หัก 3%" -> {"items":[{"note":"ลูกค้าโอนค่าออกแบบ 10000 หัก 3%","kind":"income","amount":10000,"incomeType":"freelance","withheld":300,"confidence":"high"}]}
+"โอนให้เพื่อน 500" -> {"items":[{"note":"โอนให้เพื่อน 500","kind":"expense","amount":500,"category":"อื่น ๆ","confidence":"high"}]} money from family/own accounts/friends repaying/loan return/refund is NOT taxable income. If a close relative (mother, father, partner) sends money as payment for work, or you are unsure, use incomeType "unknown" and confidence "low". If the sentence names the work paid for (e.g. "พี่โอนค่าจ้างทำโปสเตอร์"), treat พี่/น้อง/ป้า/ลุง as a client: incomeType "freelance", confidence "high". Money the user sends out to others ("โอนให้", paying subcontractors / "ค่าจ้างช่วง") is an expense, not income. Selling goods ("ขายของได้") is income of type "selling". Never compute tax. Never invent amounts.`;
 
     let out = "";
     if (gemini) {
       // Gemini (มี free tier) — ตั้งชื่อรุ่นผ่าน GEMINI_MODEL
-      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": gemini, "content-type": "application/json" },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 300 },
+          generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 900 },
         }),
         signal: AbortSignal.timeout(8000),
       });
@@ -45,7 +54,7 @@ Rules: money from family/own accounts/friends repaying/loan return/refund is NOT
         headers: { "x-api-key": claude!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({
           model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-          max_tokens: 300,
+          max_tokens: 900,
           system,
           messages: [{ role: "user", content: text }],
         }),
@@ -56,8 +65,13 @@ Rules: money from family/own accounts/friends repaying/loan return/refund is NOT
       out = data?.content?.[0]?.text ?? "";
     }
     const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
-    const parsed = sanitizeAi(json, text);
-    return NextResponse.json(parsed ?? fallback);
+    const raws: unknown[] = Array.isArray(json?.items) ? json.items : [json];
+    const items = raws.slice(0, 10).map((r) => sanitizeAi(r, text));
+    if (!items.length || items.some((x) => !x)) return NextResponse.json(fallback);
+    const ai = items as Parsed[];
+    // จำนวนรายการตรงกัน: เก็บผลของกฎที่มั่นใจไว้ เปลี่ยนเฉพาะรายการที่กฎไม่แน่ใจ
+    const merged = ai.length === fallback.items.length ? fallback.items.map((r, i) => (unsure(r) ? ai[i] : r)) : ai;
+    return NextResponse.json({ items: merged });
   } catch {
     return NextResponse.json(fallback);
   }

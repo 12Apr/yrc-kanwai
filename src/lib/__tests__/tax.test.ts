@@ -51,11 +51,36 @@ describe("calculateTax", () => {
   });
 });
 
-describe("ภาษีขั้นต่ำ 0.5% (ปิดไว้จนกว่าจะตรวจกฎ)", () => {
-  it("ค่าเริ่มต้นไม่ถูกนำมาคิด", () => {
+describe("ภาษีขั้นต่ำ 0.5% (ม.48(2))", () => {
+  it("เงินได้ 200,000 ภาษีขั้นต่ำไม่เกิน 5,000 → ยกเว้น ไม่ถูกนำมาคิด", () => {
     const r = calculateTax({ ...base, freelance: 200_000 }, 2568);
     expect(r.minimumTaxApplied).toBe(false);
     expect(r.tax).toBe(0);
+  });
+  it("เงินได้ 1,000,000 พอดี ภาษีขั้นต่ำ 5,000 → ยังได้รับยกเว้น", () => {
+    expect(calculateTax({ ...base, freelance: 1_000_000, deductions: { ...none, other: 900_000 } }, 2568).minimumTaxApplied).toBe(false);
+  });
+  it("เงินได้ 2,000,000 ลดหย่อนมากจนภาษีขั้นบันไดต่ำกว่า 10,000 → ใช้ 0.5% = 10,000", () => {
+    const r = calculateTax({ ...base, freelance: 2_000_000, deductions: { ...none, other: 1_700_000 } }, 2568);
+    expect(r.taxByBrackets).toBeLessThan(10_000);
+    expect(r.minimumTaxApplied).toBe(true);
+    expect(r.tax).toBe(10_000);
+  });
+  it("เงินเดือนล้วนไม่ถูกคิดภาษีขั้นต่ำ", () => {
+    expect(calculateTax({ ...base, salary: 3_000_000, deductions: { ...none, other: 2_900_000 } }, 2568).minimumTaxApplied).toBe(false);
+  });
+});
+
+describe("ลดหย่อนบุตร และประกันชีวิตรวมสุขภาพ", () => {
+  it("บุตร 30,000/คน และคนที่ 2+ เกิด 2561 ขึ้นไป 60,000/คน", () => {
+    const t = (d: object) => calculateTax({ ...base, salary: 1_000_000, deductions: { ...none, ...d } }, 2568).deductionsTotal;
+    expect(t({ children: 1 })).toBe(60_000 + 30_000);
+    expect(t({ children: 1, childrenNew: 1 })).toBe(60_000 + 30_000 + 60_000);
+  });
+  it("ประกันชีวิต 90,000 + สุขภาพตนเอง 25,000 รวมไม่เกิน 100,000", () => {
+    const r = calculateTax({ ...base, salary: 1_000_000, deductions: { ...none, lifeInsurance: 90_000, extras: [{ kind: "healthSelf", amount: 25_000 }] } }, 2568);
+    expect(r.extraLines[0].allowed).toBe(10_000);
+    expect(r.deductionsTotal).toBe(60_000 + 90_000 + 10_000);
   });
 });
 
@@ -145,5 +170,38 @@ describe("ลดหย่อนเพิ่มเติม (extras)", () => {
   });
   it("ไม่ใส่ extras ผลเท่าเดิม", () => {
     expect(ex([]).deductionsTotal).toBe(60_000);
+  });
+});
+
+describe("เงินได้ 40(3), 40(6), 40(7)", () => {
+  const t = (p: Partial<TaxInput>) => calculateTax({ ...base, ...p }, 2568);
+  it("40(3) ลิขสิทธิ์ เหมา 50% ไม่เกิน 100,000", () => {
+    expect(t({ royalty: 150_000 }).expenseDeduction).toBe(75_000);
+    expect(t({ royalty: 400_000 }).expenseDeduction).toBe(100_000);
+  });
+  it("40(6) แพทย์ 60% / วิชาชีพอื่น 30%", () => {
+    expect(t({ profMed: 200_000 }).expenseDeduction).toBe(120_000);
+    expect(t({ profOther: 200_000 }).expenseDeduction).toBe(60_000);
+  });
+  it("40(7) รับเหมาก่อสร้าง 60% และรวมในเงินได้พึงประเมิน", () => {
+    const r = t({ contract: 500_000 });
+    expect(r.expenseDeduction).toBe(300_000);
+    expect(r.assessable).toBe(500_000);
+    expect(r.netIncome).toBe(140_000); // 500,000 − 300,000 − 60,000
+    expect(r.tax).toBe(0);
+  });
+});
+
+describe("ค่าเช่าตามชนิดทรัพย์สิน และลดหย่อนใหม่", () => {
+  it("ค่าเช่าที่ดินเกษตรเหมา 20%, ยานพาหนะ 30%, ทรัพย์สินอื่น 10%", () => {
+    const t = (rentRate: number) => calculateTax({ ...base, rent: 100_000, rentRate }, 2568).expenseDeduction;
+    expect(t(0.2)).toBe(20_000);
+    expect(t(0.3)).toBe(30_000);
+    expect(t(0.1)).toBe(10_000);
+  });
+  it("ประกันชีวิตคู่สมรสไม่เกิน 10,000 และค่าฝากครรภ์ไม่เกิน 60,000", () => {
+    const r = calculateTax({ ...base, salary: 1_000_000, deductions: { ...none, extras: [{ kind: "lifeSpouse", amount: 30_000 }, { kind: "pregnancy", amount: 80_000 }] } }, 2568);
+    expect(r.extraLines.find((l) => l.kind === "lifeSpouse")?.allowed).toBe(10_000);
+    expect(r.extraLines.find((l) => l.kind === "pregnancy")?.allowed).toBe(60_000);
   });
 });

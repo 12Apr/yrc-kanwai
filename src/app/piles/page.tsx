@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { useData } from "@/lib/data-context";
 import { estimateYear, monthSummary, todayStr } from "@/lib/tax/estimate";
+import { buildPiles, totalMonthly, type PlanItem } from "@/lib/plan";
 import type { Pile } from "@/lib/types";
 import { baht, num } from "@/lib/utils";
 
@@ -26,6 +27,11 @@ export default function PilesPage() {
   const [baseMode, setBaseMode] = useState(profile.pileBase ?? "usable");
   const [custom, setCustom] = useState(String(profile.pileCustomBase || ""));
   const [name, setName] = useState("");
+  const [income, setIncome] = useState(String(profile.monthlyIncomeEstimate || ""));
+  const [plan, setPlan] = useState("");
+  const [planBusy, setPlanBusy] = useState(false);
+  const [planMsg, setPlanMsg] = useState<{ items: PlanItem[]; ai: boolean } | null>(null);
+  const [planErr, setPlanErr] = useState("");
 
   // บันทึกอัตโนมัติหลังหยุดพิมพ์ครึ่งวินาที
   const first = useRef(true);
@@ -35,10 +41,10 @@ export default function PilesPage() {
       return;
     }
     const t = setTimeout(() => {
-      saveProfile({ ...profile, piles, pileBase: baseMode, pileCustomBase: parseFloat(custom) || 0 });
+      saveProfile({ ...profile, piles, pileBase: baseMode, pileCustomBase: parseFloat(custom) || 0, monthlyIncomeEstimate: parseFloat(income.replace(/,/g, "")) || 0 });
     }, 500);
     return () => clearTimeout(t);
-  }, [piles, baseMode, custom]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [piles, baseMode, custom, income]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const base = baseMode === "custom" ? Math.max(0, parseFloat(custom.replace(/,/g, "")) || 0) : baseMode === "cashIn" ? m.cashIn : Math.max(0, m.usable);
   const taxPile = baseMode === "cashIn" ? m.reserve : 0; // ฐานเงินเข้า: กันภาษีก่อนเป็นกองแรกอัตโนมัติ
@@ -51,6 +57,32 @@ export default function PilesPage() {
   const allocated = rows.reduce((a, r) => a + r.amount, 0) + taxPile;
   const left = base - allocated;
   const over = left < -0.5;
+
+  const incomeNum = Math.max(0, parseFloat(income.replace(/,/g, "")) || 0);
+
+  async function makePlan() {
+    const text = plan.trim();
+    if (!text || planBusy) return;
+    setPlanBusy(true);
+    setPlanErr("");
+    setPlanMsg(null);
+    try {
+      const res = await fetch("/api/plan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+      const data = (await res.json()) as { items?: PlanItem[]; source?: string };
+      if (!res.ok || !data.items?.length) {
+        setPlanErr("ยังอ่านไม่เจอรายการที่มีจำนวนเงิน ลองพิมพ์เช่น \"ค่าห้อง 6000 ข้าววันละ 150 เน็ต 600\"");
+        return;
+      }
+      setPiles((x) => buildPiles(data.items!, x, uid));
+      setBaseMode("custom");
+      if (incomeNum > 0) setCustom(String(incomeNum));
+      setPlanMsg({ items: data.items, ai: data.source === "ai" });
+    } catch {
+      setPlanErr("เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง");
+    } finally {
+      setPlanBusy(false);
+    }
+  }
 
   const add = (n: string) => {
     const t = n.trim();
@@ -69,9 +101,52 @@ export default function PilesPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold">กองเงิน</h1>
+        <h1 className="text-xl font-bold">วางแผนการเงิน</h1>
         <p className="text-sm text-muted-foreground">วางแผนว่าจะแบ่งเงินเป็นกองละเท่าไหร่ เป็นแค่แผนในแอป ไม่ได้ย้ายเงินจริง</p>
       </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="h-4 w-4 text-orange-500" /> เล่าค่าใช้จ่ายให้ AI สร้างกองเงิน</CardTitle>
+          <CardDescription>พิมพ์ว่ามีค่าใช้จ่ายอะไรบ้าง วันละเท่าไหร่ หรือเดือนละเท่าไหร่ แล้ว AI จะแยกเป็นกองตามหมวดให้</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <label className="block text-xs text-muted-foreground">
+            รายได้ต่อเดือน (ดึงจากที่กรอกตอนเริ่มต้น แก้ได้)
+            <Input inputMode="decimal" className="mt-1" placeholder="เช่น 25000" aria-label="รายได้ต่อเดือน" data-testid="plan-income" value={income} onChange={(e) => setIncome(e.target.value)} />
+          </label>
+          <textarea
+            value={plan}
+            onChange={(e) => setPlan(e.target.value)}
+            maxLength={600}
+            rows={4}
+            data-testid="plan-text"
+            aria-label="ค่าใช้จ่ายของคุณ"
+            placeholder={"เช่น ค่าห้อง 6000 ข้าววันละ 150 ค่ารถวันละ 60 เน็ต 600 ผ่อนมือถือ 1200 กาแฟวันละ 80"}
+            className="w-full rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <Button type="button" className="w-full" onClick={makePlan} disabled={planBusy || !plan.trim()} data-testid="plan-submit">
+            <Sparkles className="h-4 w-4" /> {planBusy ? "กำลังสร้างกองเงิน…" : "สร้างกองเงิน"}
+          </Button>
+          {planErr && <p className="text-xs text-destructive">{planErr}</p>}
+          {planMsg && (
+            <div className="space-y-1 rounded-md bg-muted/60 p-3 text-xs" data-testid="plan-result">
+              <p className="font-semibold">สร้างกองเงินแล้ว {planMsg.items.length} รายการ{planMsg.ai ? " (AI แยกรายการ)" : ""}</p>
+              <p>ค่าใช้จ่ายรวม {num(totalMonthly(planMsg.items))} บาท/เดือน (รายวันคิด {30} วัน)</p>
+              {incomeNum > 0 ? (
+                totalMonthly(planMsg.items) <= incomeNum ? (
+                  <p>เหลือจากรายได้ {num(incomeNum - totalMonthly(planMsg.items))} บาท ยังไม่ได้หักภาษี ดูเงินที่ควรกันได้ที่หน้าแรก</p>
+                ) : (
+                  <p className="font-semibold text-destructive">ค่าใช้จ่ายมากกว่ารายได้ {num(totalMonthly(planMsg.items) - incomeNum)} บาท ลองลดบางหมวด</p>
+                )
+              ) : (
+                <p>ใส่รายได้ต่อเดือนด้านบนเพื่อดูว่าเหลือเท่าไหร่</p>
+              )}
+              <p className="text-muted-foreground">กองชื่อเดียวกับที่มีอยู่จะถูกอัปเดตยอดใหม่ ตรวจและแก้ได้ที่ "กองของคุณ" ด้านล่าง</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-3">
@@ -96,7 +171,7 @@ export default function PilesPage() {
           <CardTitle className="text-sm">ภาพรวมการแบ่ง</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex h-4 w-full overflow-hidden rounded-full bg-muted" aria-label="สัดส่วนกองเงิน">
+          <div className="flex h-4 w-full overflow-hidden rounded-full bg-muted" aria-label="สัดส่วนการวางแผนการเงิน">
             {segs.map((s, i) => (
               <div key={i} style={{ width: `${Math.min(100, (s.amount / denom) * 100)}%`, backgroundColor: s.color }} title={s.label} />
             ))}
@@ -167,6 +242,7 @@ export default function PilesPage() {
                 </Select>
               </div>
               <p className="text-xs text-muted-foreground">= {num(r.amount)} บาท</p>
+              {r.note && <p className="text-[11px] text-muted-foreground">{r.note}</p>}
             </div>
           ))}
         </CardContent>

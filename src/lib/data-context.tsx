@@ -2,14 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { createStore, type DataStore } from "./store";
+import { clearLegacy, createStore, readLegacy, type DataStore } from "./store";
 import { getSupabase, hasSupabase } from "./supabase";
 import { seedData } from "./seed";
 import { DEFAULT_PROFILE, type Profile, type Tx } from "./types";
 
 type Ctx = {
   ready: boolean;
-  mode: "local" | "supabase";
   txs: Tx[];
   profile: Profile;
   addTx: (t: Omit<Tx, "id">) => Promise<void>;
@@ -40,19 +39,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const load = useCallback(async (): Promise<Profile | null> => {
     const s = (storeRef.current ??= createStore());
-    if (hasSupabase) {
-      const { data } = await getSupabase().auth.getSession();
-      if (!data.session) {
-        setReady(true);
-        if (path !== "/login") router.replace("/login");
-        return null;
-      }
+    const { data } = hasSupabase ? await getSupabase().auth.getSession() : { data: { session: null } };
+    if (!data.session) {
+      setReady(true);
+      if (path !== "/login") router.replace("/login");
+      return null;
     }
-    const [t, p] = await Promise.all([s.list(), s.getProfile()]);
+    let [t, p] = await Promise.all([s.list(), s.getProfile()]);
+    // ย้ายข้อมูลเก่าจาก localStorage เข้าฐานข้อมูลครั้งเดียว (เฉพาะบัญชีที่ยังว่าง) แล้วลบของเก่าทิ้ง
+    const legacy = readLegacy();
+    if (legacy) {
+      if (!t.length && !p.onboarded) {
+        if (legacy.txs.length) await s.addMany(legacy.txs);
+        if (legacy.profile) await s.saveProfile(legacy.profile);
+        [t, p] = await Promise.all([s.list(), s.getProfile()]);
+      }
+      clearLegacy();
+    }
     setTxs(t.sort((a, b) => (a.date < b.date ? 1 : -1)));
     setProfile(p);
     setReady(true);
-    if (!p.onboarded && path !== "/onboarding" && path !== "/login") router.replace("/onboarding");
+    if (path === "/login") router.replace(p.onboarded ? "/" : "/onboarding");
+    else if (!p.onboarded && path !== "/onboarding") router.replace("/onboarding");
     return p;
   }, [path, router]);
   const loadRef = useRef(load);
@@ -70,7 +78,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Ctx>(
     () => ({
       ready,
-      mode: hasSupabase ? "supabase" : "local",
       txs,
       profile,
       async addTx(t) {

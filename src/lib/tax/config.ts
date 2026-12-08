@@ -4,7 +4,9 @@
  */
 export type ExtraKind =
   | "healthSelf" | "healthParents" | "pension" | "pvd" | "rmf" | "nsf" | "thaiesg" | "thaiesgx"
-  | "homeLoan" | "socialEnterprise" | "donation" | "donation2x" | "custom";
+  | "homeLoan" | "socialEnterprise" | "donation" | "donation2x" | "lifeSpouse" | "pregnancy" | "custom";
+
+export type RentKind = "building" | "farmland" | "land" | "vehicle" | "other";
 
 export type ExtraRule = {
   label: string;
@@ -21,18 +23,24 @@ export type TaxRules = {
   brackets: { upTo: number; rate: number }[];
   wageExpense: { rate: number; cap: number }; // 40(1)+40(2)
   sellingFlatRate: number; // 40(8) แบบเหมา (ตัวอย่าง: ปรับตามประเภทกิจการจริง)
-  rentFlatRate: number; // 40(5) แบบเหมา (ตัวอย่าง)
+  rentFlatRate: number; // 40(5) ค่าเริ่มต้นเมื่อไม่ระบุชนิดทรัพย์สิน
+  rentRates: Record<RentKind, { label: string; rate: number }>; // 40(5) เหมาตามชนิดทรัพย์สิน (rd.go.th/556.html)
+  royaltyExpense: { rate: number; cap: number }; // 40(3) ลิขสิทธิ์ เหมา 50% ไม่เกิน 100,000
+  profMedRate: number; // 40(6) ประกอบโรคศิลปะ เหมา 60%
+  profOtherRate: number; // 40(6) วิชาชีพอื่น (กฎหมาย วิศวกร สถาปนิก บัญชี ประณีตศิลป์) เหมา 30%
+  contractRate: number; // 40(7) รับเหมาก่อสร้าง เหมา 60%
   deductions: {
     personal: number;
     spouse: number;
     child: number;
+    childNew: number; // บุตรคนที่ 2 ขึ้นไปที่เกิดตั้งแต่ปี 2561
     parent: number;
     maxParents: number;
     disabled: number;
     socialSecurityCap: number;
     lifeInsuranceCap: number;
   };
-  alternativeMinimumTax: { enabled: boolean; rate: number; threshold: number };
+  alternativeMinimumTax: { enabled: boolean; rate: number; threshold: number; exemptUpTo: number };
   extras: Record<ExtraKind, ExtraRule>;
   retireGroupCap: number;
   donationPctCap: number;
@@ -54,10 +62,22 @@ const BASE: TaxRules = {
   wageExpense: { rate: 0.5, cap: 100_000 },
   sellingFlatRate: 0.6,
   rentFlatRate: 0.3,
+  rentRates: {
+    building: { label: "บ้าน โรงเรือน สิ่งปลูกสร้าง แพ", rate: 0.3 },
+    farmland: { label: "ที่ดินที่ใช้ในการเกษตร", rate: 0.2 },
+    land: { label: "ที่ดินที่ไม่ได้ใช้ในการเกษตร", rate: 0.15 },
+    vehicle: { label: "ยานพาหนะ", rate: 0.3 },
+    other: { label: "ทรัพย์สินอื่น", rate: 0.1 },
+  },
+  royaltyExpense: { rate: 0.5, cap: 100_000 },
+  profMedRate: 0.6,
+  profOtherRate: 0.3,
+  contractRate: 0.6,
   deductions: {
     personal: 60_000,
     spouse: 60_000,
     child: 30_000,
+    childNew: 60_000,
     parent: 30_000,
     maxParents: 4,
     disabled: 60_000,
@@ -65,7 +85,7 @@ const BASE: TaxRules = {
     lifeInsuranceCap: 100_000,
   },
   // ปิดไว้ก่อน: ยังไม่ได้ตรวจเงื่อนไขกับกรมสรรพากร เปิดคืนเมื่อยืนยันกฎและเพิ่มเทสต์จากตัวอย่างทางการแล้ว
-  alternativeMinimumTax: { enabled: false, rate: 0.005, threshold: 120_000 },
+  alternativeMinimumTax: { enabled: true, rate: 0.005, threshold: 120_000, exemptUpTo: 5_000 },
   // ค่าตัวอย่างจากคู่มือสรุปสิทธิลดหย่อน ต้องตรวจกับประกาศกรมสรรพากรปีนั้นก่อนใช้จริง
   retireGroupCap: 500_000,
   donationPctCap: 0.1,
@@ -82,6 +102,8 @@ const BASE: TaxRules = {
     socialEnterprise: { label: "เงินลงทุนวิสาหกิจเพื่อสังคม", hint: "ไม่เกิน 100,000", cap: 100_000 },
     donation: { label: "เงินบริจาคทั่วไป", hint: "นับ 1 เท่า รวมไม่เกิน 10% ของเงินได้หลังหักค่าใช้จ่ายและลดหย่อน", donation: 1 },
     donation2x: { label: "บริจาคการศึกษา/กีฬา/พัฒนาสังคม (e-Donation)", hint: "นับ 2 เท่า รวมไม่เกิน 10% เช่นกัน", donation: 2 },
+    lifeSpouse: { label: "เบี้ยประกันชีวิตคู่สมรส (คู่สมรสไม่มีเงินได้)", hint: "ไม่เกิน 10,000", cap: 10_000 },
+    pregnancy: { label: "ค่าฝากครรภ์และคลอดบุตร", hint: "ไม่เกิน 60,000 ต่อครรภ์ (ตรวจเงื่อนไขที่ rd.go.th)", cap: 60_000 },
     custom: { label: "ลดหย่อนอื่น ๆ (ไม่จำกัดเพดาน)", hint: "แอปไม่ตรวจเพดานให้ ตรวจเอง" },
   },
 };

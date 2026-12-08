@@ -2,33 +2,31 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ClipboardCheck, Home, ListChecks, LogOut, Wallet } from "lucide-react";
+import { ClipboardCheck, Home, ListChecks, LogOut, Wallet } from "lucide-react";
 import { useData } from "@/lib/data-context";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { ChatWidget } from "@/components/chat-widget";
 
 const NAV = [
   { href: "/", label: "หน้าแรก", icon: Home },
-  { href: "/piles", label: "กองเงิน", icon: Wallet },
-  { href: "/calculator", label: "คำนวณภาษี", icon: Calculator },
+  { href: "/piles", label: "วางแผนการเงิน", icon: Wallet },
   { href: "/transactions", label: "รายการ", icon: ListChecks },
   { href: "/checklist", label: "เตรียมยื่น", icon: ClipboardCheck },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { mode, ready, signOut } = useData();
+  const { ready, signOut } = useData();
   const bare = path === "/login" || path === "/onboarding";
 
   return (
     <div className="mx-auto min-h-screen max-w-3xl px-4 pb-24 pt-4">
       <header className="mb-4 flex items-center justify-between">
         <Link href="/" className="text-lg font-bold text-primary">
-          รู้ก่อนยื่น <span className="text-warm">กันไว้ก่อนจ่าย</span>
+          KanWai
         </Link>
         <div className="flex items-center gap-2">
-          {mode === "local" && <Badge variant="warm">โหมดเดโม</Badge>}
-          {!bare && mode === "supabase" && (
+          {!bare && (
             <button onClick={signOut} aria-label="ออกจากระบบ" className="text-muted-foreground hover:text-foreground">
               <LogOut className="h-4 w-4" />
             </button>
@@ -37,6 +35,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {ready ? children : <p className="py-20 text-center text-muted-foreground">กำลังโหลด…</p>}
+
+      {!bare && ready && <ChatWidget />}
 
       {!bare && (
         <nav className="fixed inset-x-0 bottom-0 z-10 border-t bg-card/95 backdrop-blur">

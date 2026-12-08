@@ -1,22 +1,37 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, FileText, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { FilingPlanner } from "@/components/filing-planner";
 import { useData } from "@/lib/data-context";
 import { ytdTotals } from "@/lib/tax/estimate";
 import { cn, num } from "@/lib/utils";
 
 type Item = { id: string; group: string; title: string; detail?: string; show: boolean };
 
+const DOC_GROUPS_IDX = [1, 2]; // กลุ่มที่เป็นเอกสาร จะแสดงใน popup
+const isOptional = (title: string) => title.includes("(ถ้ามี)");
+
 const GROUPS = ["เลือกแบบและเตรียมระบบ", "เอกสารรายได้", "เอกสารลดหย่อน (เฉพาะที่เกี่ยวกับคุณ)", "ก่อนกดยื่น"];
 
 export default function ChecklistPage() {
   const { profile, txs, saveProfile } = useData();
   const year = new Date().getFullYear();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
   const ytd = useMemo(() => ytdTotals(txs, year), [txs, year]);
 
   const has = (t: string) => profile.sources.includes(t as never);
@@ -27,7 +42,9 @@ export default function ChecklistPage() {
     {
       id: "form",
       group: GROUPS[0],
-      title: onlySalary ? "ใช้แบบ ภ.ง.ด. 91 (มีเงินเดือนอย่างเดียว)" : "ใช้แบบ ภ.ง.ด. 90 (มีรายได้หลายทางหรือรายได้นอกเหนือจากเงินเดือน)",
+      title: profile.filing?.form
+        ? `ยื่นแบบ ภ.ง.ด. ${profile.filing.form} (เลือกไว้ด้านบน)`
+        : onlySalary ? "ใช้แบบ ภ.ง.ด. 91 (มีเงินเดือนอย่างเดียว)" : "ใช้แบบ ภ.ง.ด. 90 (มีรายได้หลายทางหรือรายได้นอกเหนือจากเงินเดือน)",
       detail: "ดาวน์โหลดแบบจาก rd.go.th หรือกรอกผ่าน e-Filing",
       show: true,
     },
@@ -46,7 +63,7 @@ export default function ChecklistPage() {
       detail: ytd.withheld > 0 ? `ในแอปจดภาษีที่ถูกหัก ณ ที่จ่ายไว้ ${num(ytd.withheld)} บาท ให้ตรวจว่าตรงกับยอดรวมในใบ 50 ทวิ` : "ขอจากนายจ้างหรือลูกค้าที่หักภาษีไว้",
       show: true,
     },
-    { id: "summary", group: GROUPS[1], title: "สรุปรายรับ-รายจ่ายทั้งปี", detail: "ใช้หน้า \"คำนวณภาษี\" กด \"ดึงจากที่จดไว้\" ได้", show: has("freelance") || has("selling") },
+    { id: "summary", group: GROUPS[1], title: "สรุปรายรับ-รายจ่ายทั้งปี", detail: "กด \"ดึงจากที่จดไว้\" ในตัวช่วยยื่นภาษีด้านบนได้", show: has("freelance") || has("selling") },
     { id: "cost", group: GROUPS[1], title: "หลักฐานต้นทุน (ถ้าเลือกหักตามจริง)", detail: "ใบเสร็จ/ใบกำกับภาษีของค่าใช้จ่ายที่เกี่ยวกับการขาย", show: has("selling") && profile.sellingExpenseMode === "actual" },
     { id: "interest", group: GROUPS[1], title: "หนังสือรับรองดอกเบี้ย/เงินปันผล", detail: "ขอจากธนาคารหรือบริษัทที่จ่ายให้", show: has("interest") },
     { id: "rent", group: GROUPS[1], title: "สัญญาเช่าและสรุปค่าเช่าที่ได้รับ", show: has("rent") },
@@ -68,11 +85,34 @@ export default function ChecklistPage() {
   ];
 
   const visible = items.filter((i) => i.show);
-  const done = visible.filter((i) => profile.checklist[i.id]).length;
-  const pct = visible.length ? (done / visible.length) * 100 : 0;
+  const docGroups = DOC_GROUPS_IDX.map((n) => GROUPS[n]);
+  const docItems = visible.filter((i) => docGroups.includes(i.group));
+  const otherItems = visible.filter((i) => !docGroups.includes(i.group));
+  // เอกสารที่ต้องมีจริง: ไม่นับข้อที่มี "(ถ้ามี)"
+  const docRequired = docItems.filter((i) => !isOptional(i.title));
+  const docDone = docRequired.filter((i) => profile.checklist[i.id]).length;
+  const docComplete = docRequired.length > 0 && docDone === docRequired.length;
+  const done = otherItems.filter((i) => profile.checklist[i.id]).length;
+  const pct = otherItems.length ? (done / otherItems.length) * 100 : 0;
 
   const toggle = (id: string) =>
     saveProfile({ ...profile, checklist: { ...profile.checklist, [id]: !profile.checklist[id] } });
+
+  const renderItem = (i: Item) => {
+    const on = !!profile.checklist[i.id];
+    return (
+      <li key={i.id}>
+        <label className="flex cursor-pointer items-start gap-3 px-5 py-3">
+          <input type="checkbox" checked={on} onChange={() => toggle(i.id)} className="mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" />
+          <span className="text-sm">
+            <span className={cn("font-semibold", on && "text-muted-foreground line-through")}>{i.title}</span>
+            {i.id === "p94" && <Badge variant="warm" className="ml-2">สำคัญ</Badge>}
+            {i.detail && <span className="mt-0.5 block text-xs text-muted-foreground">{i.detail}</span>}
+          </span>
+        </label>
+      </li>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -81,18 +121,86 @@ export default function ChecklistPage() {
         <p className="text-sm text-muted-foreground">รายการปรับตามข้อมูลที่ตอบไว้ตอน Onboarding ติ๊กเก็บสถานะได้</p>
       </div>
 
+      <FilingPlanner />
+
       <Card>
         <CardContent className="space-y-2 p-4">
           <div className="flex items-center justify-between text-sm">
-            <span className="font-semibold">เตรียมแล้ว {done} จาก {visible.length} ข้อ</span>
+            <span className="font-semibold">เตรียมแล้ว {done} จาก {otherItems.length} ข้อ</span>
             <span>{Math.round(pct)}%</span>
           </div>
           <Progress value={pct} />
         </CardContent>
       </Card>
 
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        data-testid="doc-checklist-btn"
+        className="flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:bg-accent"
+      >
+        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", docComplete ? "bg-primary/10 text-primary" : "bg-warm-soft text-warm")}>
+          {docComplete ? <CheckCircle2 className="h-5 w-5" /> : <FileText className="h-5 w-5" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Checklist เอกสารสำคัญ</span>
+          <span className="block text-xs text-muted-foreground">
+            {docComplete ? "เอกสารครบแล้ว" : "เอกสารยังไม่ครบ"} · เช็กแล้ว {docDone} จาก {docRequired.length} รายการที่ต้องมี
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={() => setOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Checklist เอกสารสำคัญ"
+            data-testid="doc-checklist-dialog"
+            className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b p-4">
+              <div>
+                <h2 className="text-base font-bold">Checklist เอกสารสำคัญ</h2>
+                <p className="text-xs text-muted-foreground">ข้อที่เขียนว่า (ถ้ามี) ไม่นับรวมในการตรวจความครบ</p>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} aria-label="ปิด" className="rounded-md p-1 hover:bg-accent">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto">
+              {docGroups.map((g) => {
+                const list = docItems.filter((i) => i.group === g);
+                if (!list.length) return null;
+                return (
+                  <section key={g}>
+                    <h3 className="bg-muted/50 px-5 py-2 text-xs font-semibold text-muted-foreground">{g}</h3>
+                    <ul className="divide-y">{list.map(renderItem)}</ul>
+                  </section>
+                );
+              })}
+            </div>
+            <div className="border-t p-4">
+              <div
+                data-testid="doc-status"
+                className={cn("mb-3 flex items-center gap-2 rounded-md p-3 text-sm font-semibold", docComplete ? "bg-primary/10 text-primary" : "bg-warm-soft text-warm")}
+              >
+                {docComplete ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+                {docComplete ? "เอกสารครบแล้ว" : `เอกสารยังไม่ครบ (เหลือ ${docRequired.length - docDone} รายการที่ต้องมี)`}
+              </div>
+              <button type="button" onClick={() => setOpen(false)} className="w-full rounded-md bg-primary py-2 text-sm font-semibold text-primary-foreground">
+                เสร็จแล้ว
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {GROUPS.map((g) => {
-        const list = visible.filter((i) => i.group === g);
+        if (docGroups.includes(g)) return null;
+        const list = otherItems.filter((i) => i.group === g);
         if (!list.length) return null;
         return (
           <Card key={g}>
@@ -102,21 +210,7 @@ export default function ChecklistPage() {
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
-                {list.map((i) => {
-                  const on = !!profile.checklist[i.id];
-                  return (
-                    <li key={i.id}>
-                      <label className="flex cursor-pointer items-start gap-3 px-5 py-3">
-                        <input type="checkbox" checked={on} onChange={() => toggle(i.id)} className="mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" />
-                        <span className="text-sm">
-                          <span className={cn("font-semibold", on && "text-muted-foreground line-through")}>{i.title}</span>
-                          {i.id === "p94" && <Badge variant="warm" className="ml-2">สำคัญ</Badge>}
-                          {i.detail && <span className="mt-0.5 block text-xs text-muted-foreground">{i.detail}</span>}
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
+                {list.map(renderItem)}
               </ul>
             </CardContent>
           </Card>

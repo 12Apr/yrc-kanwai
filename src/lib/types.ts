@@ -37,6 +37,7 @@ export const EXPENSE_CATEGORIES = [
   "สุขภาพ",
   "บันเทิง",
   "ต้นทุนงาน",
+  "ลงทุน/ออม",
   "อื่น ๆ",
 ] as const;
 
@@ -52,7 +53,16 @@ export type Tx = {
   withheld?: number;
 };
 
-export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number };
+export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number; /** รายละเอียดที่มาของยอด เช่น ข้าว 150/วัน */ note?: string };
+
+export type Filing = {
+  form: "90" | "91" | null;
+  /** ตัวเลขที่ผู้ใช้กรอกในหน้าเตรียมยื่น (เก็บเป็นข้อความ) */
+  v: Record<string, string>;
+  /** อาชีพ/ประเภทรายได้ที่เลือก (แบบ 90) ไม่ระบุ = ใช้ตามที่ตอบตอน Onboarding */
+  incomes?: ("salary" | "freelance" | "royalty" | "interest" | "rent" | "profMed" | "profOther" | "contract" | "selling")[];
+  rows: { id: number; kind: import("./tax/config").ExtraKind; amount: string }[];
+};
 
 export type Profile = {
   taxYear: number; // พ.ศ.
@@ -79,6 +89,10 @@ export type Profile = {
   piles: Pile[];
   pileBase: "cashIn" | "usable" | "custom";
   pileCustomBase: number;
+  /** แบบที่เลือกยื่น (ภ.ง.ด.90/91) และตัวเลขที่กรอก */
+  filing: Filing;
+  /** คำที่ระบบเรียนรู้จากที่ผู้ใช้แก้ เช่น "ไอศกรีม" → "expense:อาหาร" */
+  learned: Record<string, string>;
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -101,4 +115,6 @@ export const DEFAULT_PROFILE: Profile = {
   piles: [],
   pileBase: "usable",
   pileCustomBase: 0,
+  filing: { form: null, v: {}, rows: [] },
+  learned: {},
 };
