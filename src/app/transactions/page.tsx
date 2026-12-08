@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Trash2 } from "lucide-react";
@@ -14,14 +15,24 @@ import { num, thDate } from "@/lib/utils";
 function List() {
   const { txs, updateTx, removeTx, resetAll } = useData();
   const sp = useSearchParams();
+  const [wipeOpen, setWipeOpen] = useState(false);
   const [only, setOnly] = useState(sp.get("filter") === "unknown");
-  const list = only ? txs.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown") : txs;
+  const cat = sp.get("category");
+  const base = cat ? txs.filter((t) => t.category === cat) : txs;
+  const list = only ? base.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown") : base;
   const unknown = txs.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown").length;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">รายการทั้งหมด</h1>
+        <div>
+          <h1 className="text-xl font-bold">{cat ? `หมวด ${cat}` : "รายการทั้งหมด"}</h1>
+          {cat && (
+            <Link href="/transactions" className="text-xs font-semibold text-primary">
+              แสดงทุกหมวด
+            </Link>
+          )}
+        </div>
         <Button size="sm" variant={only ? "default" : "outline"} onClick={() => setOnly(!only)}>
           {only ? "แสดงทั้งหมด" : `รอยืนยัน (${unknown})`}
         </Button>
@@ -77,10 +88,30 @@ function List() {
       </Card>
 
       <div className="text-center">
-        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => confirm("ลบข้อมูลทั้งหมดของคุณ?") && resetAll()}>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setWipeOpen(true)}>
           ลบข้อมูลของฉันทั้งหมด
         </Button>
       </div>
+
+      {wipeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setWipeOpen(false)}>
+          <div role="alertdialog" aria-modal="true" data-testid="wipe-dialog" className="w-full max-w-sm space-y-4 rounded-3xl bg-background p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-destructive">
+                <Trash2 className="h-5 w-5" aria-hidden />
+              </span>
+              <div>
+                <h2 className="text-base font-bold">ลบข้อมูลทั้งหมดของคุณ?</h2>
+                <p className="mt-1 text-sm text-muted-foreground">รายการ กอง และข้อมูลที่ตั้งไว้จะถูกลบ กู้คืนไม่ได้</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={() => setWipeOpen(false)}>ยกเลิก</Button>
+              <Button type="button" className="h-11 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { setWipeOpen(false); resetAll(); }}>ลบทั้งหมด</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download, Plus, X } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, Download, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,8 +11,7 @@ import { useData } from "@/lib/data-context";
 import { calculateTax, type TaxInput } from "@/lib/tax/calculateTax";
 import { getRules, type ExtraKind, type RentKind } from "@/lib/tax/config";
 import { primaryType, ytdTotals } from "@/lib/tax/estimate";
-import { FilingDrafts } from "@/components/filing-drafts";
-import { buildSnapshot, filingGaps } from "@/lib/filing-snapshot";
+import { buildSnapshot, filingGaps, type FilingSnapshot } from "@/lib/filing-snapshot";
 import type { Filing, IncomeType } from "@/lib/types";
 import { baht, num } from "@/lib/utils";
 
@@ -31,14 +30,17 @@ const JOBS: { t: JobType; label: string }[] = [
 const JOB_TYPES: JobType[] = JOBS.map((j) => j.t);
 const n = (s: string | undefined) => Math.max(0, parseFloat((s || "0").replace(/,/g, "")) || 0);
 
-/** ตัวเลือกแบบ ภ.ง.ด.90 / 91 → กรอกตัวเลขที่ต้องใช้ → คำนวณและวางแผนเงิน */
-export function FilingPlanner() {
+export type AfterCtx = { snapshot: FilingSnapshot | null; gaps: string[]; defaultName: string };
+
+/** ตัวเลือกแบบ ภ.ง.ด.90 / 91 → กรอกตัวเลขที่ต้องใช้ → คำนวณและวางแผนเงิน ส่วน after คือส่วนที่ต่อท้าย (Checklist และปุ่มสร้างแบบ) */
+export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode }) {
   const { profile, txs, saveProfile } = useData();
   const rules = getRules(profile.taxYear);
   const filing: Filing = profile.filing ?? { form: null, v: {}, rows: [] };
   const { form, v, rows } = filing;
   const [pick, setPick] = useState<ExtraKind | "">("");
   const [job, setJob] = useState<JobType | "">("");
+  const [dedOpen, setDedOpen] = useState(false);
 
   const save = (p: Partial<Filing>) => saveProfile({ ...profile, filing: { ...filing, ...p } });
   const setV = (k: string, val: string) => save({ v: { ...v, [k]: val } });
@@ -172,14 +174,15 @@ export function FilingPlanner() {
 
   if (!form) {
     return (
-      <Card className="border-primary/30">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">เลือกแบบที่จะยื่น</CardTitle>
+      <div className="space-y-4">
+      <Card className="rounded-2xl border-primary/30">
+        <CardHeader className="p-4 pb-2">
+          <CardTitle className="text-base">เลือกแบบที่จะยื่น</CardTitle>
           <CardDescription>เลือกแล้วแอปจะแสดงเฉพาะช่องที่ต้องกรอกในแบบนั้น และคำนวณภาษีให้</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-2">
+        <CardContent className="grid gap-2 p-4 pt-0">
           {(["91", "90"] as const).map((f) => (
-            <button key={f} type="button" onClick={() => save({ form: f })} className="rounded-md border p-3 text-left hover:bg-secondary">
+            <button key={f} type="button" onClick={() => save({ form: f })} className="rounded-xl border p-3 text-left hover:bg-secondary">
               <p className="text-sm font-semibold">
                 ภ.ง.ด. {f} {suggested === f && <Badge variant="warm" className="ml-1">แนะนำตามข้อมูลของคุณ</Badge>}
               </p>
@@ -190,30 +193,32 @@ export function FilingPlanner() {
           ))}
         </CardContent>
       </Card>
+      {after?.({ snapshot: null, gaps: ["ยังไม่ได้เลือกแบบที่จะยื่น"], defaultName: "" })}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <Card className="border-primary/30">
-        <CardHeader className="pb-3">
+      <Card className="rounded-2xl border-primary/30">
+        <CardHeader className="space-y-3 p-4 pb-3">
           <div>
-            <CardTitle className="text-sm">วางแผนยื่นแบบ ภ.ง.ด. {form}</CardTitle>
+            <CardTitle className="text-base">วางแผนยื่นแบบ ภ.ง.ด. {form}</CardTitle>
             <CardDescription>ปีภาษี {profile.taxYear} · กรอกตัวเลขทั้งปี แอปคำนวณให้ทันที</CardDescription>
           </div>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
             {(["91", "90"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => save({ form: f })}
-                className={`rounded-md px-3 py-2 text-sm font-semibold transition ${form === f ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background"}`}
+                className={`h-10 rounded-xl border text-sm font-semibold transition ${form === f ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-card text-muted-foreground hover:bg-secondary"}`}
               >
                 ภ.ง.ด. {f}
               </button>
             ))}
+            <Button variant="outline" size="sm" className="h-10 rounded-xl" onClick={pull}><Download className="h-4 w-4" /> ดึงที่จด</Button>
           </div>
-          <Button variant="outline" size="sm" className="w-full" onClick={pull}><Download className="h-4 w-4" /> ดึงจากที่จดไว้</Button>
           {only91 && otherIncome > 0 && (
             <p className="rounded-md bg-warm-soft p-2 text-xs text-warm">
               มีเงินได้อื่นที่ไม่ใช่เงินเดือน {baht(otherIncome)} ซึ่งแบบ 91 ไม่รองรับ (ยังไม่นับในผลด้านล่าง) ต้องใช้ ภ.ง.ด. 90{" "}
@@ -222,7 +227,7 @@ export function FilingPlanner() {
           )}
           <p className="text-[11px] text-muted-foreground">"ดึงจากที่จดไว้" ใช้ยอดที่จดถึงตอนนี้ ถ้ายังไม่ครบปีให้แก้เป็นยอดทั้งปีที่คาด</p>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3 p-4 pt-0">
           <div>
             <p className="mb-2 text-xs font-semibold text-muted-foreground">{only91 ? "เงินได้ทั้งปี (บาท)" : "คุณทำอาชีพ/มีรายได้จากอะไร"}</p>
             {!only91 && (
@@ -324,12 +329,22 @@ export function FilingPlanner() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">ค่าลดหย่อน</CardTitle>
-          <CardDescription>กรอกเฉพาะที่คุณมีสิทธิ์เพิ่มเติม</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <Card className="rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setDedOpen((o) => !o)}
+          aria-expanded={dedOpen}
+          data-testid="deductions-toggle"
+          className="flex w-full items-center gap-3 px-4 py-3 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold leading-tight">ค่าลดหย่อน</span>
+            <span className="block text-xs text-muted-foreground">รวม {num(Math.round(r.deductionsTotal))} บาท · {dedOpen ? "แตะเพื่อปิด" : "แตะเพื่อกรอกเพิ่ม"}</span>
+          </span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition ${dedOpen ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+        {dedOpen && (
+        <CardContent className="space-y-4 border-t p-4">
           <div className="flex items-center justify-between gap-3 rounded-md bg-secondary p-3">
             <div>
               <p className="text-sm font-semibold text-primary">ลดหย่อนส่วนตัว</p>
@@ -456,16 +471,18 @@ export function FilingPlanner() {
             })}
           </div>
         </CardContent>
+        )}
       </Card>
 
-      <Card>
-        <CardHeader className="pb-2">
+      <Card className="rounded-2xl">
+        <CardHeader className="space-y-1 p-4 pb-2">
+          <CardTitle className="text-base">สรุปยอดเงินทั้งหมด</CardTitle>
           <CardDescription>{refund > 0 ? "คาดว่าจะได้คืนภาษี" : "คาดว่าต้องจ่ายเพิ่มตอนยื่น"}</CardDescription>
-          <p className="text-4xl font-bold text-primary" data-testid="filing-result">{baht(refund > 0 ? refund : r.payable)}</p>
+          <p className="text-3xl font-bold text-primary" data-testid="filing-result">{baht(refund > 0 ? refund : r.payable)}</p>
           {r.minimumTaxApplied && <Badge variant="warm" className="w-fit">คิดตามภาษีขั้นต่ำ 0.5% (ม.48(2))</Badge>}
         </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <dl className="divide-y rounded-md border">
+        <CardContent className="space-y-3 p-4 pt-0 text-sm">
+          <dl className="divide-y rounded-xl border">
             <Row l="เงินได้พึงประเมินรวม" v={r.assessable} />
             <Row l="หักค่าใช้จ่าย" v={-r.expenseDeduction} />
             <Row l="หักค่าลดหย่อน" v={-r.deductionsTotal} />
@@ -506,7 +523,7 @@ export function FilingPlanner() {
         </CardContent>
       </Card>
 
-      <FilingDrafts snapshot={snapshot} gaps={gaps} defaultName={`แบบ ภ.ง.ด.${form} ปี ${profile.taxYear}`} />
+      {after?.({ snapshot, gaps, defaultName: `แบบ ภ.ง.ด.${form} ปี ${profile.taxYear}` })}
     </div>
   );
 }

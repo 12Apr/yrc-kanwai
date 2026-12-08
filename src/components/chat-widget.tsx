@@ -1,5 +1,6 @@
 "use client";
 
+import { BouncingDots, PageLoading } from "@/components/ui/bouncing-dots";
 import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Send, Sparkles, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,7 @@ export function ChatWidget() {
           role="dialog"
           aria-label="แชตที่ปรึกษาการเงินและภาษี"
           data-testid="chat-panel"
-          className="fixed bottom-20 right-4 z-40 flex h-[min(34rem,calc(100vh-7rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-xl"
+          className="fixed bottom-20 right-4 z-40 md:bottom-24 flex h-[min(34rem,calc(100vh-7rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-xl"
         >
           <div className="flex items-start justify-between bg-primary px-3 py-2 text-primary-foreground">
             <div>
@@ -154,7 +155,7 @@ export function ChatWidget() {
                 </div>
               </div>
             ))}
-            {busy && <div className="text-xs text-muted-foreground">น้องกันกำลังพิมพ์…</div>}
+            {busy && <div className="flex items-center gap-2 text-xs text-muted-foreground"><BouncingDots className="text-primary" label="น้องกันกำลังพิมพ์" /> น้องกันกำลังพิมพ์</div>}
             <div ref={end} />
           </div>
 
@@ -189,7 +190,7 @@ export function ChatWidget() {
         onClick={() => setOpen(true)}
         aria-label="เปิดแชตที่ปรึกษาการเงินและภาษี"
         data-testid="chat-fab"
-        className="fixed bottom-20 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg hover:bg-orange-600 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="fixed bottom-20 right-4 z-50 md:bottom-6 flex h-14 w-14 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg hover:bg-orange-600 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <MessageCircle className="h-6 w-6" />
       </button>

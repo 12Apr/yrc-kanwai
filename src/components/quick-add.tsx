@@ -1,9 +1,9 @@
 "use client";
 
+import { BouncingDots, PageLoading } from "@/components/ui/bouncing-dots";
 import { useState } from "react";
-import { Sparkles, PencilLine, AlertTriangle, X } from "lucide-react";
+import { Sparkles, PencilLine, AlertTriangle, Info, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -175,33 +175,63 @@ export function QuickAdd() {
   const multi = list.length > 1;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>จดรายการ</CardTitle>
-        <CardDescription>พิมพ์ประโยคสั้น ๆ แล้วให้ระบบแยกให้ พิมพ์หลายรายการในบรรทัดเดียวได้ ผู้ใช้กดยืนยันทุกครั้ง</CardDescription>
-        <div className="mt-2 grid grid-cols-2 gap-2" role="tablist">
-          <Button variant={mode === "ai" ? "default" : "outline"} size="sm" onClick={() => { setMode("ai"); setEntries([]); }} role="tab">
-            <Sparkles className="h-4 w-4" /> พิมพ์ภาษาคน
-          </Button>
-          <Button variant={mode === "manual" ? "default" : "outline"} size="sm" onClick={() => { setMode("manual"); setEntries([]); }} role="tab">
-            <PencilLine className="h-4 w-4" /> กรอกเอง
-          </Button>
+    <section className="rounded-2xl border bg-card p-4 shadow-sm">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
+          <PencilLine className="h-5 w-5" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold leading-tight">จดรายการ</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">พิมพ์ได้หลายรายการในบรรทัดเดียว แล้วตรวจสอบก่อนบันทึก</p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist">
+        {([
+          ["ai", "พิมพ์ภาษาคน", Sparkles],
+          ["manual", "กรอกเอง", PencilLine],
+        ] as const).map(([k, label, Icon]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={mode === k}
+            onClick={() => {
+              setMode(k);
+              setEntries([]);
+            }}
+            className={cn(
+              "flex h-10 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors",
+              mode === k ? "bg-card text-primary shadow-sm" : "text-muted-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-3 space-y-3">
         {mode === "ai" && (
-          <div className="flex gap-2">
-            <Input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && parse()}
-              placeholder='เช่น "กาแฟ 80" หรือหลายรายการ "แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100"'
-              aria-label="พิมพ์รายการ"
-            />
-            <Button onClick={parse} disabled={busy || !text.trim()}>
-              {busy ? "…" : "แยกให้"}
-            </Button>
-          </div>
+          <>
+            <div className="flex gap-2">
+              <Input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && parse()}
+                placeholder="เช่น กาแฟ 80 รับงานออกแบบ 5000"
+                aria-label="พิมพ์รายการ"
+                className="h-11 rounded-xl"
+              />
+              <Button onClick={parse} disabled={busy || !text.trim()} variant="secondary" className="h-11 shrink-0 rounded-xl px-4">
+                <Sparkles className="h-4 w-4" aria-hidden /> {busy ? <BouncingDots label="กำลังแยก" /> : "แยกให้"}
+              </Button>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden /> ยังไม่บันทึกจนกว่าคุณจะยืนยัน
+              </span>
+            </div>
+          </>
         )}
 
         {showEditor && (
@@ -238,7 +268,7 @@ export function QuickAdd() {
           </div>
         )}
         {savedCount > 0 && <p className="text-sm font-semibold text-primary">บันทึกแล้ว {savedCount > 1 ? `${savedCount} รายการ ` : ""}✓</p>}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
