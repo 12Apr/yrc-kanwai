@@ -32,7 +32,6 @@ const n = (s: string | undefined) => Math.max(0, parseFloat((s || "0").replace(/
 
 export type AfterCtx = { snapshot: FilingSnapshot | null; gaps: string[]; defaultName: string };
 
-/** ตัวเลือกแบบ ภ.ง.ด.90 / 91 → กรอกตัวเลขที่ต้องใช้ → คำนวณและวางแผนเงิน ส่วน after คือส่วนที่ต่อท้าย (Checklist และปุ่มสร้างแบบ) */
 export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode }) {
   const { profile, txs, saveProfile } = useData();
   const rules = getRules(profile.taxYear);
@@ -110,7 +109,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
   const parentKeys = ["pFather", "pMother", "pSpFather", "pSpMother"] as const;
   const parentsCount = parentOn ? parentKeys.filter((k) => v[k] === "1").length : 0;
   const marital = v.marital ?? (profile.marital === "married" ? "married" : profile.marital === "divorced" ? "divorced" : "single");
-  const hasSpouse = marital === "married" || marital === "marriedMid"; // สถานะที่ยังมีคู่สมรส ณ สิ้นปี
+  const hasSpouse = marital === "married" || marital === "marriedMid";
   const married = hasSpouse;
   const spouseClaim = hasSpouse && v.spouse === "1";
 

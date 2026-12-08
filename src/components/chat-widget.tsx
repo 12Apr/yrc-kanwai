@@ -30,14 +30,12 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-/** ปุ่มวงกลมมุมขวาล่าง กดแล้วเปิดแชตที่ปรึกษา (ไม่คำนวณภาษี) */
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  // โหมดตรวจแบบ: ส่งตัวเลขในแบบให้ AI ดูได้ต่อเมื่อผู้ใช้กดยินยอม
   const [review, setReview] = useState<{ id: string; name: string; consented: boolean } | null>(null);
 
   useEffect(() => {

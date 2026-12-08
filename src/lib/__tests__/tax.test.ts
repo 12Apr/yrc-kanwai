@@ -18,14 +18,13 @@ describe("progressiveTax", () => {
 describe("calculateTax", () => {
   it("เงินเดือน 50,000 x 12 + ประกันสังคม 9,000", () => {
     const r = calculateTax({ ...base, salary: 600_000, deductions: { ...none, socialSecurity: 9_000 } }, 2568);
-    // 600,000 − ค่าใช้จ่าย 100,000 − (60,000 + 9,000) = 431,000 → 7,500 + 13,100
     expect(r.netIncome).toBe(431_000);
     expect(r.tax).toBe(20_600);
   });
 
   it("ฟรีแลนซ์ 360,000/ปี", () => {
     const r = calculateTax({ ...base, freelance: 360_000 }, 2568);
-    expect(r.netIncome).toBe(200_000); // 360k − 100k − 60k
+    expect(r.netIncome).toBe(200_000);
     expect(r.tax).toBe(2_500);
     expect(r.minimumTaxApplied).toBe(false);
   });
@@ -85,7 +84,7 @@ describe("ลดหย่อนบุตร และประกันชีว
 });
 
 describe("เริ่มจดกลางปี", () => {
-  const today = new Date(2026, 11, 5); // 5 ธ.ค. 2026
+  const today = new Date(2026, 11, 5);
   const two: Tx[] = [
     { id: "1", kind: "income", amount: 30_000, category: "x", date: "2026-11-10", incomeType: "freelance" },
     { id: "2", kind: "income", amount: 30_000, category: "x", date: "2026-12-02", incomeType: "freelance" },
@@ -117,7 +116,7 @@ describe("เริ่มจดกลางปี", () => {
 });
 
 describe("estimateYear + monthSummary", () => {
-  const today = new Date(2026, 5, 30); // 30 มิ.ย. 2026
+  const today = new Date(2026, 5, 30);
   const txs: Tx[] = [
     { id: "1", kind: "income", amount: 30_000, category: "x", date: "2026-06-05", incomeType: "freelance" },
     { id: "2", kind: "income", amount: 3_000, category: "x", date: "2026-06-10", incomeType: "family" },
@@ -187,7 +186,7 @@ describe("เงินได้ 40(3), 40(6), 40(7)", () => {
     const r = t({ contract: 500_000 });
     expect(r.expenseDeduction).toBe(300_000);
     expect(r.assessable).toBe(500_000);
-    expect(r.netIncome).toBe(140_000); // 500,000 − 300,000 − 60,000
+    expect(r.netIncome).toBe(140_000);
     expect(r.tax).toBe(0);
   });
 });

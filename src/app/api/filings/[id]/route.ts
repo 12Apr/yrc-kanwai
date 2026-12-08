@@ -7,7 +7,6 @@ export const runtime = "nodejs";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Ctx = { params: Promise<{ id: string }> };
 
-/** เปลี่ยนชื่อแบบ */
 export const PATCH = (req: Request, { params }: Ctx) =>
   withUser(req, async (db, uid) => {
     const { id } = await params;

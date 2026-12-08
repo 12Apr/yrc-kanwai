@@ -11,7 +11,6 @@ export type IncomeType =
   | "refund"
   | "unknown";
 
-/** true = นับเป็นเงินได้พึงประเมิน, false = ไม่นับ, "ask" = ต้องให้ผู้ใช้ยืนยัน (ระบบกันเผื่อไว้ก่อน) */
 export const INCOME_TYPE_INFO: Record<IncomeType, { label: string; taxable: boolean | "ask"; hint: string }> = {
   salary: { label: "เงินเดือน", taxable: true, hint: "เงินได้ 40(1)" },
   freelance: { label: "ค่าจ้างงานอิสระ", taxable: true, hint: "เงินได้ 40(2)" },
@@ -46,26 +45,23 @@ export type Tx = {
   kind: "income" | "expense";
   amount: number;
   category: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   incomeType?: IncomeType;
   note?: string;
-  /** ภาษีที่ถูกหัก ณ ที่จ่ายไว้แล้ว (เฉพาะรายรับ) */
   withheld?: number;
 };
 
-export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number; /** รายละเอียดที่มาของยอด เช่น ข้าว 150/วัน */ note?: string };
+export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number; note?: string };
 
 export type Filing = {
   form: "90" | "91" | null;
-  /** ตัวเลขที่ผู้ใช้กรอกในหน้าเตรียมยื่น (เก็บเป็นข้อความ) */
   v: Record<string, string>;
-  /** อาชีพ/ประเภทรายได้ที่เลือก (แบบ 90) ไม่ระบุ = ใช้ตามที่ตอบตอน Onboarding */
   incomes?: ("salary" | "freelance" | "royalty" | "interest" | "rent" | "profMed" | "profOther" | "contract" | "selling")[];
   rows: { id: number; kind: import("./tax/config").ExtraKind; amount: string }[];
 };
 
 export type Profile = {
-  taxYear: number; // พ.ศ.
+  taxYear: number;
   onboarded: boolean;
   sources: IncomeType[];
   marital: "single" | "married" | "divorced";
@@ -77,21 +73,14 @@ export type Profile = {
   lifeInsurance: number;
   otherDeductions: number;
   sellingExpenseMode: "flat" | "actual";
-  /** เงินที่ผู้ใช้กันเข้า "ถังสำรองภาษี" แล้ว */
   taxBucket: number;
-  /** รายได้ต่อเดือนโดยประมาณ (ตอบตอน Onboarding) ใช้ประมาณช่วงก่อนเริ่มจด */
   monthlyIncomeEstimate: number;
-  /** รายได้ปีนี้ก่อนเริ่มใช้แอป null = ยังไม่ได้ระบุ */
   openingIncome: number | null;
-  /** สถานะติ๊กในเช็กลิสต์เตรียมยื่นภาษี */
   checklist: Record<string, boolean>;
-  /** กองเงินที่ผู้ใช้วางแผนแบ่ง (แค่แผน ไม่ได้แยกเงินจริง) */
   piles: Pile[];
   pileBase: "cashIn" | "usable" | "custom";
   pileCustomBase: number;
-  /** แบบที่เลือกยื่น (ภ.ง.ด.90/91) และตัวเลขที่กรอก */
   filing: Filing;
-  /** คำที่ระบบเรียนรู้จากที่ผู้ใช้แก้ เช่น "ไอศกรีม" → "expense:อาหาร" */
   learned: Record<string, string>;
 };
 

@@ -18,7 +18,6 @@ type Ctx = {
   loadDemo: () => Promise<void>;
   resetAll: () => Promise<void>;
   signOut: () => Promise<void>;
-  /** โหลดข้อมูลใหม่ (เช่น หลังล็อกอิน) คืนโปรไฟล์ หรือ null ถ้ายังไม่ได้ล็อกอิน */
   reload: () => Promise<Profile | null>;
 };
 
@@ -46,7 +45,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
     let [t, p] = await Promise.all([s.list(), s.getProfile()]);
-    // ย้ายข้อมูลเก่าจาก localStorage เข้าฐานข้อมูลครั้งเดียว (เฉพาะบัญชีที่ยังว่าง) แล้วลบของเก่าทิ้ง
     const legacy = readLegacy();
     if (legacy) {
       if (!t.length && !p.onboarded) {
@@ -68,7 +66,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     load();
-    // โหลดครั้งเดียวตอนเปิดแอป และโหลดใหม่เมื่อเปลี่ยนเส้นทางที่ต้องตรวจ onboarding
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

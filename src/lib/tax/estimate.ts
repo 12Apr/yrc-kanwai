@@ -64,25 +64,17 @@ export type YearEstimate = {
   low: TaxResult;
   mid: TaxResult;
   high: TaxResult;
-  /** อัตราภาษีเฉลี่ยตามค่าสูงของช่วง ใช้กันเงินรายเดือน (กันเผื่อ) */
   reserveRate: number;
   ytd: YearTotals;
   ytdTaxable: number;
   ytdWithheld: number;
-  /** เป้าหมายเงินที่ควรกันสะสมถึงวันนี้ */
   bucketTarget: number;
   unknownCount: number;
-  /** รายได้ช่วงก่อนเริ่มจดที่นำมารวม และที่มาของตัวเลข */
   opening: number;
   openingSource: OpeningSource;
   firstDate: string | null;
 };
 
-/**
- * คาดการณ์รายได้ทั้งปี = ที่จดแล้ว + (อัตรารายได้ต่อวันตั้งแต่เริ่มจด × วันที่เหลือของปี) + รายได้ช่วงก่อนเริ่มจด
- * ช่วงก่อนเริ่มจด (ถ้าเริ่มจดช้ากว่าต้นปีเกิน ~1 เดือน) ใช้ยอดที่ผู้ใช้ระบุ,
- * ถ้าไม่ระบุใช้รายได้ต่อเดือนจาก Onboarding ประมาณให้, ถ้าไม่มีทั้งสองอย่างจะแจ้งว่า "ขาดข้อมูล"
- */
 export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): YearEstimate {
   const year = today.getFullYear();
   const ytd = ytdTotals(txs, year);
@@ -100,7 +92,7 @@ export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): Y
     activeDays = Math.max(30, doy - firstDoy + 1);
     gapDays = Math.max(0, firstDoy - 1);
   }
-  const futureScale = 1 + remaining / activeDays; // ยอดที่จดแล้ว → ทั้งปี
+  const futureScale = 1 + remaining / activeDays;
 
   let opening = 0;
   let openingSource: OpeningSource = "none";
@@ -130,7 +122,6 @@ export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): Y
   const calc = (mult: number, includeUnknown: boolean) => {
     const base = {
       salary: ytd.salary * futureScale,
-      // เงินที่ยังไม่แน่ใจ: กันเผื่อโดยนับเป็นงานอิสระ (ค่าสูง/กลาง) ไม่นับในค่าต่ำ
       freelance: (ytd.freelance + (includeUnknown ? ytd.unknown : 0)) * futureScale,
       selling: ytd.selling * futureScale,
       interest: ytd.interest * futureScale,
@@ -171,7 +162,6 @@ export type MonthSummary = {
   taxableIn: number;
   reserve: number;
   usable: number;
-  /** รายรับที่ไม่นับภาษี (จดไว้แต่ไม่คิดภาษี) */
   nonTaxableIn: number;
 };
 
@@ -200,7 +190,6 @@ export function monthSummary(txs: Tx[], est: YearEstimate, month: string): Month
   return { cashIn, expense, taxableIn, reserve, usable: cashIn - expense - reserve, nonTaxableIn };
 }
 
-/** ความมั่นใจของข้อมูล: สัดส่วนวันในเดือนที่มีการจดอย่างน้อย 1 รายการ + จำนวนรายการรอยืนยัน */
 export function dataConfidence(txs: Tx[], today = new Date()) {
   const month = ymd(today).slice(0, 7);
   const days = new Set(txs.filter((x) => x.date.startsWith(month)).map((x) => x.date));

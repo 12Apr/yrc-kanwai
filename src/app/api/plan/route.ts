@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { GROUPS, parsePlan, sanitizePlanItems } from "@/lib/plan";
 
-/**
- * AI ทำหน้าที่เดียว: แยกข้อความค่าใช้จ่ายเป็นรายการ (ชื่อ จำนวน ต่อวัน/สัปดาห์/เดือน/ปี หมวด)
- * ไม่ส่งรายได้หรือข้อมูลการเงินอื่นไปให้ AI และ AI ไม่คิดเลข (คูณเป็นยอดต่อเดือนในโค้ด)
- * ไม่มี key หรือเรียกไม่สำเร็จ → ใช้กฎ (parsePlan) แทนเสมอ
- */
 export async function POST(req: Request) {
   const { text } = (await req.json().catch(() => ({}))) as { text?: string };
   if (!text || typeof text !== "string" || text.length > 600) return NextResponse.json({ error: "bad input" }, { status: 400 });
@@ -13,7 +8,6 @@ export async function POST(req: Request) {
   const gemini = process.env.GEMINI_API_KEY;
   const claude = process.env.ANTHROPIC_API_KEY;
   if (!gemini && !claude) return NextResponse.json(fallback);
-  // กฎอ่านได้ครบและไม่มีรายการ "อื่น ๆ"/ไม่มีชื่อ → ไม่ต้องเรียก AI
   if (fallback.items.length && fallback.items.every((i) => i.group !== "อื่น ๆ" && i.name !== "รายการ")) return NextResponse.json(fallback);
 
   const system = `You split a Thai description of someone's expenses into JSON. Output JSON only.

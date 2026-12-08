@@ -1,7 +1,6 @@
 import { getSupabase } from "./supabase";
 import { DEFAULT_PROFILE, type Profile, type Tx } from "./types";
 
-/** ชั้นเก็บข้อมูล: เรียก /api/* (Drizzle + Postgres) พร้อม access token ของผู้ใช้ที่ล็อกอินด้วย Google */
 export interface DataStore {
   list(): Promise<Tx[]>;
   add(t: Omit<Tx, "id">): Promise<Tx>;
@@ -23,7 +22,6 @@ export async function api<T>(path: string, method = "GET", body?: unknown, retri
     headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  // token หมดอายุ → ขอ token ใหม่แล้วลองอีกครั้งเดียว
   if (res.status === 401 && !retried) {
     const r = await sb.auth.refreshSession();
     if (r.data.session) return api<T>(path, method, body, true);
@@ -64,7 +62,6 @@ export function createStore(): DataStore {
   };
 }
 
-/** ข้อมูลเก่าที่เคยเก็บใน localStorage (ก่อนย้ายมาใช้ฐานข้อมูล) */
 const LEGACY_TX = "ruko.txs.v1";
 const LEGACY_PROFILE = "ruko.profile.v1";
 export function readLegacy(): { txs: Omit<Tx, "id">[]; profile: Profile | null } | null {

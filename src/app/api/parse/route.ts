@@ -2,11 +2,6 @@ import { NextResponse } from "next/server";
 import { parseMany, sanitizeAi, type Parsed } from "@/lib/parse";
 import { EXPENSE_CATEGORIES, INCOME_TYPES } from "@/lib/types";
 
-/**
- * AI ทำหน้าที่เดียว: แปลงประโยคภาษาคนเป็นรายการ (JSON) ให้ผู้ใช้กดยืนยัน
- * AI ไม่คำนวณภาษี — ภาษีคำนวณโดย calculateTax() เท่านั้น
- * ถ้าไม่มี GEMINI_API_KEY / ANTHROPIC_API_KEY หรือเรียกไม่สำเร็จ จะ fallback เป็นกฎ (rules) เสมอ
- */
 export async function POST(req: Request) {
   const { text } = (await req.json().catch(() => ({}))) as { text?: string };
   if (!text || typeof text !== "string" || text.length > 300) {
@@ -16,7 +11,6 @@ export async function POST(req: Request) {
   const gemini = process.env.GEMINI_API_KEY;
   const claude = process.env.ANTHROPIC_API_KEY;
   if (!gemini && !claude) return NextResponse.json(fallback);
-  // กฎทำงานก่อน เรียก AI เฉพาะเมื่อมีรายการที่กฎไม่แน่ใจ (ประหยัดและเร็วกว่า)
   const unsure = (p: Parsed) => p.confidence === "low" || (p.kind === "expense" && p.category === "อื่น ๆ");
   if (!fallback.items.some(unsure)) return NextResponse.json(fallback);
 
@@ -33,7 +27,6 @@ Examples:
 
     let out = "";
     if (gemini) {
-      // Gemini (มี free tier) — ตั้งชื่อรุ่นผ่าน GEMINI_MODEL
       const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -69,7 +62,6 @@ Examples:
     const items = raws.slice(0, 10).map((r) => sanitizeAi(r, text));
     if (!items.length || items.some((x) => !x)) return NextResponse.json(fallback);
     const ai = items as Parsed[];
-    // จำนวนรายการตรงกัน: เก็บผลของกฎที่มั่นใจไว้ เปลี่ยนเฉพาะรายการที่กฎไม่แน่ใจ
     const merged = ai.length === fallback.items.length ? fallback.items.map((r, i) => (unsure(r) ? ai[i] : r)) : ai;
     return NextResponse.json({ items: merged });
   } catch {

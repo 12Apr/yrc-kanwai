@@ -4,7 +4,6 @@ import { MAX_FILINGS, type FilingSnapshot } from "@/lib/filing-snapshot";
 import type { Profile, Tx } from "@/lib/types";
 import { filings, profiles, transactions } from "./schema";
 
-// ใช้ได้กับทุกไดรเวอร์ของ Drizzle (postgres-js ตอนรันจริง, PGlite ตอนเทสต์)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type DB = PgDatabase<PgQueryResultHKT, any>;
 export type TxInput = Omit<Tx, "id">;
@@ -31,7 +30,6 @@ const toValues = (userId: string, t: TxInput) => ({
   withheld: String(t.withheld ?? 0),
 });
 
-/** ทุกฟังก์ชันกรองด้วย userId เสมอ: ผู้ใช้แตะข้อมูลของคนอื่นไม่ได้ */
 export async function listTx(db: DB, userId: string): Promise<Tx[]> {
   const rows = await db.select().from(transactions).where(eq(transactions.userId, userId)).orderBy(desc(transactions.date), desc(transactions.createdAt));
   return rows.map(toTx);
@@ -84,7 +82,6 @@ export async function clearUserData(db: DB, userId: string): Promise<void> {
   await db.delete(profiles).where(eq(profiles.userId, userId));
 }
 
-/* ---------- แบบ (filings) ---------- */
 export type FilingRow = { id: string; name: string; form: "90" | "91"; taxYear: number; createdAt: string; snapshot: FilingSnapshot };
 const toFiling = (r: typeof filings.$inferSelect): FilingRow => ({
   id: r.id,
@@ -107,7 +104,6 @@ export async function getFiling(db: DB, userId: string, id: string): Promise<Fil
 
 export type CreateFilingResult = { ok: true; filing: FilingRow } | { ok: false; error: "limit" | "name_taken" };
 
-/** สร้างแบบ: ไม่เกิน MAX_FILINGS ต่อผู้ใช้ และชื่อไม่ซ้ำ (ล็อกต่อผู้ใช้กันกดซ้อนกัน) */
 export async function createFiling(db: DB, userId: string, name: string, snapshot: FilingSnapshot): Promise<CreateFilingResult> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);

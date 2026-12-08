@@ -7,7 +7,6 @@ export type Parsed = {
   incomeType?: IncomeType;
   withheld?: number;
   note: string;
-  /** low = ระบบไม่แน่ใจ ต้องให้ผู้ใช้ตรวจ/เลือกก่อนบันทึก */
   confidence: "high" | "low";
   source: "rules" | "ai" | "learned";
 };
@@ -31,7 +30,6 @@ function extractAmount(text: string): number {
   return best;
 }
 
-// พจนานุกรมหมวดรายจ่าย (เรียงลำดับสำคัญ: หมวดที่เจาะจงกว่าอยู่ก่อน)
 const EXPENSE_RULES: [string, RegExp][] = [
   ["ลงทุน/ออม", /(ซื้อหุ้น|ซื้อกองทุน|กองทุน|ลงทุน|rmf|ssf|thai ?esg|(^|[^a-z])etf([^a-z]|$)|(^|[^a-z])dca([^a-z]|$)|เงินออม|ออมเงิน|ฝากออม|ซื้อทอง|ทองคำ|คริปโต|bitcoin|บิทคอยน์|พันธบัตร|ตราสาร|หุ้น)/i],
   ["ต้นทุนงาน", /(ต้นทุน|วัตถุดิบ|ค่าโฆษณา|ค่าแอด|facebook ads|ค่าแพ็ก|แพ็กของ|กล่องพัสดุ|ถุงพัสดุ|ค่าส่ง|ค่าขนส่งสินค้า|ซอฟต์แวร์|subscription|โดเมน|โฮสติ้ง|hosting|ค่าอุปกรณ์งาน|ค่าจ้างช่วง|จ้างช่วง|จ้างตัดต่อ|จ้างช่าง|จ้างพนักงาน|ค่าเครื่องมือ|ค่าสต็อก|สต็อกสินค้า|ค่าพิมพ์งาน|chatgpt|canva|figma|adobe)/i],
@@ -50,18 +48,14 @@ function expenseCategory(t: string): string {
 }
 
 const INCOME_WORDS = /(ได้รับ|ได้ค่า|ได้เงิน|รับเงิน|รับค่า|เงินเข้า|โอนเข้า|โอนมา|โอนให้|ค่าจ้าง|เงินเดือน|ขายได้|ดอกเบี้ย|ปันผล|เก็บค่าเช่า|ได้ดอก|โบนัส|โอที|ค่าล่วงเวลา|เบี้ยขยัน|ลูกค้าจ่าย|ลูกค้าโอน|โอนคืน|คืนเงิน|คืนค่า|ขายของได้|ขายได้|ขายออก|ยอดขาย|รับงาน|รับจ้าง|สอนพิเศษ|ติว|ทิป|ค่าคอม|ค่าวาด|ค่าแปล|ค่าเขียน|ขาย\S*มือสอง|ขาย\S*ได้|ได้งาน)/;
-// เงินออกจากตัวเรา: ต้องตรวจก่อนคำฝั่งรายรับ เช่น "โอนให้เพื่อน" "ค่าจ้างช่วง"
 const OUTGOING_WORDS = /(โอนให้|จ่ายให้|ค่าจ้างช่วง|จ้างช่วง|จ้างตัดต่อ|จ้างช่าง|จ้างพนักงาน|ซื้อ|ชำระ|จ่ายค่า|ให้ทิป|จ่ายทิป)/;
 const PERSON_TRANSFERS_TO_ME = /(แม่|พ่อ|พี่|น้อง|ลูกค้า|เพื่อน|แฟน|ยาย|ตา|ป้า|ลุง|ญาติ)\s*(โอน|จ่าย)ให้/;
 const CLIENT_PAYS = /(ลูกค้า(จ่าย|โอน)|ได้รับ|รับเงิน|รับค่า|ได้ค่า|ได้เงิน|รับจ้าง)/;
 const FAMILY = /(แม่|พ่อ|พี่|น้อง|ครอบครัว|ยาย|ตา|ป้า|ลุง|อาให้|อาโอน|ปู่|ย่า|แฟน|ญาติ)/;
-// "แม่โอนค่านวด 500" "พี่ให้ค่าข้าว 100" = มีคนให้เงินเรา
 const PERSON_GIVES_ME = /(แม่|พ่อ|พี่สาว|พี่ชาย|น้องสาว|น้องชาย|พี่|น้อง|แฟน|ยาย|ตา|ป้า|ลุง|อา|ปู่|ย่า|ญาติ|เพื่อน|ลูกค้า)\s*(โอน|ให้)/;
 
 const UNIT_AFTER = /^(แก้ว|ชิ้น|อัน|ครั้ง|คน|วัน|เดือน|ปี|ชม|ชั่วโมง|ชุด|กล่อง|จาน|ถ้วย|ขวด|ใบ|ที่|%|เปอร์เซ็นต์)/;
 
-/** แยกข้อความบรรทัดเดียวที่มีหลายรายการ เช่น "แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100" */
-/** ตัดสัญลักษณ์คั่นที่ติดหัวรายการ เช่น "+ ข้าว 60" "/ ข้าว 60" ("+500" ที่ติดเลขยังเก็บไว้) */
 const cleanSeg = (x: string) => x.replace(/^[\s/|&]+/, "").replace(/^[+\-–—]+\s+/, "").trim();
 
 export function splitEntries(input: string): string[] {
@@ -69,14 +63,13 @@ export function splitEntries(input: string): string[] {
   for (const line of normalizeDigits(input).split(/[\n;，、]+|(?<!\d),|,(?!\d)/)) {
     const t = line.trim();
     if (!t) continue;
-    // พิมพ์ตัวเลขนำหน้า ("80 กาแฟ 60 ข้าว") → ตัวเลขคือจุดเริ่มของแต่ละรายการ
     if (/^\d/.test(t)) {
       const starts: number[] = [];
       for (const m of t.matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
         const i = m.index ?? 0;
         const before = t.slice(0, i);
         const after = t.slice(i + m[0].length);
-        if (/หัก[^\d]*$/.test(before) || /^\s*%/.test(after)) continue; // ตัวเลขของ "หัก x%"
+        if (/หัก[^\d]*$/.test(before) || /^\s*%/.test(after)) continue;
         if (UNIT_AFTER.test(after.trim())) continue;
         starts.push(i);
       }
@@ -85,13 +78,12 @@ export function splitEntries(input: string): string[] {
         continue;
       }
     }
-    // จำนวนเงิน (+ หน่วย + "หัก x%") คือจุดสิ้นสุดของแต่ละรายการ
     const re = /\d[\d,]*(?:\.\d+)?\s*(?:k|K|พัน|หมื่น|แสน)?(?:\s*(?:บาท|฿|บ\.))?(?:\s*หัก[^\d]*\d+(?:\.\d+)?\s*%)?/g;
     let start = 0;
     for (const m of t.matchAll(re)) {
       const end = (m.index ?? 0) + m[0].length;
       const rest = t.slice(end).trim();
-      if (!rest || !/\d/.test(rest)) continue; // ไม่มีจำนวนเงินตามมา = ส่วนท้ายของรายการเดิม
+      if (!rest || !/\d/.test(rest)) continue;
       if (UNIT_AFTER.test(rest) || /^หัก/.test(rest)) continue;
       const seg = cleanSeg(t.slice(start, end));
       if (/\D/.test(seg.replace(/[\s.,]/g, ""))) {
@@ -115,7 +107,6 @@ export function parseWithRules(input: string): Parsed {
   const incomeHit = INCOME_WORDS.test(text) || /refund/i.test(text) || /(^|[^a-z])ot([^a-z]|$)/i.test(text) || PERSON_GIVES_ME.test(text) || /(^|\s)\+/.test(text);
   const outgoingHit = OUTGOING_WORDS.test(text) && !CLIENT_PAYS.test(text) && !PERSON_TRANSFERS_TO_ME.test(text) && !PERSON_GIVES_ME.test(text);
   const isIncome = incomeHit && !outgoingHit;
-  // ทั้งสองฝั่งชนกัน (เช่น "ได้ ... ซื้อ") ให้ผู้ใช้ตรวจ
   const conflict = incomeHit && outgoingHit;
   const wh = text.match(/หัก[^\d]*(\d+(?:\.\d+)?)\s*%/);
   const withheld = wh && amount ? Math.round((amount * parseFloat(wh[1])) / 100) : undefined;
@@ -138,9 +129,6 @@ export function parseWithRules(input: string): Parsed {
   else if (/(คืนเงินยืม|คืนที่ยืม|ยืม)/.test(text)) type = "loan_return";
   else if (/(ยกเลิก|refund|คืนสินค้า|คืนเงินค่า)/i.test(text)) type = "refund";
   else if (FAMILY.test(text)) {
-    // ครอบครัวโอนมา โดยปกติไม่นับ แต่ถ้าเป็น "ค่าจ้าง" ต้องให้ผู้ใช้ยืนยัน
-    // "พี่/น้อง/ป้า/ลุง" มักเป็นคำเรียกลูกค้า ถ้าระบุชัดว่าเป็นค่าจ้างทำงานอะไร → ฟรีแลนซ์
-    // ญาติใกล้ชิด (แม่ พ่อ แฟน ฯลฯ) ที่โอนเป็นค่าจ้าง ยังต้องให้ผู้ใช้ยืนยัน
     const PAID_FOR_WORK = /(ค่าจ้าง(ทำ|ออกแบบ|วาด|เขียน|ตัด|ถ่าย|แปล|พิมพ์)|ค่า(ออกแบบ|วาด|เขียน|ตัดต่อ|ถ่าย|แปล|งาน)|รับจ้าง)/;
     const CLIENT_LIKE = /(พี่|น้อง|ป้า|ลุง)/;
     const CLOSE_FAMILY = /(แม่|พ่อ|แฟน|ยาย|ตา|ครอบครัว|ญาติ)/;
@@ -173,7 +161,6 @@ export function parseWithRules(input: string): Parsed {
   };
 }
 
-/** ตรวจผลลัพธ์จาก AI ให้อยู่ในรูปที่ปลอดภัยก่อนใช้ */
 export function sanitizeAi(raw: unknown, original: string): Parsed | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -202,8 +189,6 @@ export function sanitizeAi(raw: unknown, original: string): Parsed | null {
 }
 
 
-// ---------- เรียนรู้จากที่ผู้ใช้แก้ ----------
-/** คำสำคัญของรายการ (ตัดตัวเลข หน่วย หัก x% และคำเชื่อมออก) ใช้เป็นกุญแจจำคำ */
 export function stemOf(note: string): string {
   return normalizeDigits(note)
     .toLowerCase()
@@ -215,7 +200,6 @@ export function stemOf(note: string): string {
     .trim();
 }
 
-/** learned: { "ไอศกรีม": "expense:อาหาร", "สอนพิเศษ": "income:freelance" } */
 export type Learned = Record<string, string>;
 
 export function applyLearned(p: Parsed, learned: Learned | undefined): Parsed {
@@ -234,7 +218,6 @@ export function applyLearned(p: Parsed, learned: Learned | undefined): Parsed {
   return p;
 }
 
-/** ผู้ใช้แก้ผลที่ระบบเดา → คืนกุญแจ+ค่าที่ควรจำ (ไม่จำถ้าไม่ได้แก้หรือคำสั้น/ยาวเกิน) */
 export function learnFrom(parsed: Parsed, final: { kind: "income" | "expense"; category: string; incomeType?: IncomeType }, note: string): [string, string] | null {
   const key = stemOf(note);
   if (key.length < 2 || key.length > 30) return null;

@@ -25,7 +25,7 @@ export default function ChecklistPage() {
 
   const has = (t: string) => profile.sources.includes(t as never);
   const onlySalary = profile.sources.length > 0 && profile.sources.every((s) => s === "salary");
-  const needs94 = has("selling") || has("rent"); // เงินได้ประเภท 5 (ค่าเช่า) และ 8 (ธุรกิจ)
+  const needs94 = has("selling") || has("rent");
 
   const items: Item[] = [
     {

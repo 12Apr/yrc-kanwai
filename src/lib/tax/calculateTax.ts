@@ -1,12 +1,11 @@
 import { getRules, type ExtraKind, type TaxRules } from "./config";
 
-/** ฟังก์ชันล้วน (pure): ไม่แตะฐานข้อมูล ไม่ใช้ AI ทดสอบด้วยเทสต์ได้ */
 
 export type DeductionInput = {
   married: boolean;
   spouseNoIncome: boolean;
-  children: number; // บุตร 30,000/คน
-  childrenNew?: number; // บุตรคนที่ 2+ เกิดตั้งแต่ปี 2561 60,000/คน
+  children: number;
+  childrenNew?: number;
   parents: number;
   disabledCare: number;
   socialSecurity: number;
@@ -18,16 +17,16 @@ export type DeductionInput = {
 export type ExtraLine = { kind: ExtraKind; label: string; entered: number; allowed: number; limited: boolean };
 
 export type TaxInput = {
-  salary: number; // 40(1)
-  freelance: number; // 40(2)
-  selling: number; // 40(8)
-  interest: number; // 40(4)
-  rent: number; // 40(5)
-  rentRate?: number; // อัตราเหมาค่าเช่าตามชนิดทรัพย์สิน (ไม่ระบุ = ค่าเริ่มต้นใน config)
-  royalty?: number; // 40(3) ลิขสิทธิ์/สิทธิ
-  profMed?: number; // 40(6) ประกอบโรคศิลปะ
-  profOther?: number; // 40(6) วิชาชีพอิสระอื่น
-  contract?: number; // 40(7) รับเหมาก่อสร้าง
+  salary: number;
+  freelance: number;
+  selling: number;
+  interest: number;
+  rent: number;
+  rentRate?: number;
+  royalty?: number;
+  profMed?: number;
+  profOther?: number;
+  contract?: number;
   sellingMode: "flat" | "actual";
   sellingActualExpense?: number;
   deductions: DeductionInput;
@@ -47,7 +46,7 @@ export type TaxResult = {
   extraLines: ExtraLine[];
   withheld: number;
   payable: number;
-  effectiveRate: number; // tax / assessable
+  effectiveRate: number;
   breakdown: BracketLine[];
 };
 
@@ -66,7 +65,6 @@ export function progressiveTax(net: number, rules: TaxRules): { tax: number; lin
   return { tax, lines };
 }
 
-/** ลดหย่อนที่ผู้ใช้เพิ่มเอง: คิดตามเพดานรายประเภท กลุ่มเกษียณรวมกัน และบริจาคไม่เกิน % ของเงินได้หลังหักอื่น */
 export function applyExtras(
   extras: { kind: ExtraKind; amount: number }[] | undefined,
   r: TaxRules,
@@ -93,7 +91,6 @@ export function applyExtras(
     const base = kind === "pvd" ? ctx.salary : ctx.incomeBase;
     let allowed = entered;
     if (rule.cap !== undefined) allowed = Math.min(allowed, rule.cap);
-    // ประกันชีวิต + ประกันสุขภาพตนเอง รวมกันไม่เกิน 100,000
     if (kind === "healthSelf") allowed = Math.min(allowed, Math.max(0, r.deductions.lifeInsuranceCap - (ctx.lifeAllowed ?? 0)));
     if (rule.pctOfIncome !== undefined) allowed = Math.min(allowed, base * rule.pctOfIncome);
     if (rule.group === "retire") {
@@ -138,7 +135,6 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
 
   const assessable = salary + freelance + selling + interest + rent + royalty + profMed + profOther + contract;
 
-  // ค่าใช้จ่าย
   const wageGross = salary + freelance;
   const wageExpense = Math.min(wageGross * r.wageExpense.rate, r.wageExpense.cap);
   const sellingExpense =
@@ -151,7 +147,6 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   const contractExpense = contract * r.contractRate;
   const expenseDeduction = wageExpense + sellingExpense + rentExpense + royaltyExpense + profExpense + contractExpense;
 
-  // ลดหย่อน
   const d = input.deductions;
   const dd = r.deductions;
   const baseDeductions =
@@ -175,14 +170,12 @@ export function calculateTax(input: TaxInput, taxYear: number): TaxResult {
   const netIncome = Math.max(0, assessable - expenseDeduction - deductionsTotal);
   const { tax: taxByBrackets, lines } = progressiveTax(netIncome, r);
 
-  // ภาษีขั้นต่ำ (ตั้งค่าเปิด/ปิดได้ใน config ต้องตรวจกฎก่อนใช้จริง)
   let tax = taxByBrackets;
   let minimumTaxApplied = false;
   const amt = r.alternativeMinimumTax;
   const income4to8 = freelance + selling + interest + rent + royalty + profMed + profOther + contract;
   if (amt.enabled && income4to8 >= amt.threshold) {
     const minTax = income4to8 * amt.rate;
-    // ภาษีขั้นต่ำไม่เกิน 5,000 ได้รับยกเว้น (ผลคือมีผลเมื่อเงินได้ 40(2)-(8) เกิน 1,000,000)
     if (minTax > amt.exemptUpTo && taxByBrackets < minTax) {
       tax = minTax;
       minimumTaxApplied = true;

@@ -45,7 +45,6 @@ export default function CalculatorPage() {
 
   function pull() {
     const y = ytdTotals(txs, new Date().getFullYear());
-    // รวมรายได้ก่อนเริ่มจดที่ผู้ใช้ระบุไว้ (ถ้ามี) เข้าประเภทรายได้หลัก
     const pt = primaryType(profile);
     y[pt] += profile.openingIncome ?? 0;
     setF({

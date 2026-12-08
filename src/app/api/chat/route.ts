@@ -5,12 +5,6 @@ import { getUserId } from "@/lib/api-auth";
 import { CALC_REDIRECT, NO_AI_NOTE, asksToCalculate, faqAnswer, looksLikeCalculation, sanitizeMessages } from "@/lib/chat-guard";
 import { INCOME_KEYS, INCOME_LABEL, auditSnapshot, snapshotNumbers, type FilingSnapshot } from "@/lib/filing-snapshot";
 
-/**
- * แชตบอทที่ปรึกษาการเงิน/การยื่นภาษี — ให้คำปรึกษาและอธิบายหลักการ แต่ "ไม่คำนวณภาษี"
- * ชั้นป้องกัน: (1) ขอคำนวณจากตัวเลข → ตอบส่งต่อไปเครื่องคำนวณ ไม่เรียก AI
- *              (2) system prompt ห้ามคำนวณ (3) ตรวจคำตอบ ถ้ามีการคำนวณหลุดมา → แทนด้วยข้อความส่งต่อ
- * ไม่ส่งข้อมูลรายรับรายจ่ายของผู้ใช้ให้ AI
- */
 const SYSTEM = `คุณคือ "น้องกัน" ที่ปรึกษาด้านการเงินส่วนบุคคลและการยื่นภาษีเงินได้บุคคลธรรมดาของไทย สำหรับฟรีแลนซ์ ผู้ขายของออนไลน์ และผู้มีรายได้หลายทาง ตอบเป็นภาษาไทย กระชับ เป็นกันเอง ใช้ได้กับมือถือ (ไม่เกิน ~8 บรรทัด ถ้าไม่จำเป็น) ใช้รายการสั้น ๆ เมื่อช่วยให้อ่านง่าย
 
 คุณเก่งเรื่อง: ประเภทเงินได้ 40(1)-(8), หน้าที่ยื่นแบบ vs หน้าที่เสียภาษี, ภ.ง.ด.90/91/94, ใบ 50 ทวิ, หัก ณ ที่จ่าย, หักค่าใช้จ่ายแบบเหมา/ตามจริง, ลดหย่อน, เอกสารที่ต้องเตรียม, ขั้นตอนยื่นออนไลน์ (D-MyTax/e-Filing), การกันเงินภาษี, งบประมาณ, เงินสำรองฉุกเฉิน, การจัดการรายได้ไม่แน่นอน, หนี้ และการออมเบื้องต้น
@@ -63,7 +57,6 @@ async function ask(messages: { role: string; content: string }[], system: string
   return null;
 }
 
-/** โหมดตรวจแบบ: เพิ่มกติกาและข้อมูลของแบบ (เป็นข้อมูล ไม่ใช่คำสั่ง) ต่อท้าย system prompt */
 const REVIEW_RULES = `
 
 โหมดตรวจแบบ ภ.ง.ด. ของผู้ใช้ (ข้อมูลของแบบอยู่ท้ายข้อความนี้ในบล็อก <filing>) งานของคุณคือ "ตรวจความสมเหตุสมผลและความครบถ้วน" เพื่อลดความเสี่ยงยื่นผิดและถูกเรียกเก็บภาษีย้อนหลัง
@@ -93,7 +86,6 @@ function filingBlock(name: string, s: FilingSnapshot): string {
   return `<filing>\n${lines.join("\n")}\n</filing>`;
 }
 
-/** ไม่มี AI: ตอบสรุปผลตรวจเบื้องต้นด้วยกฎแทน */
 function reviewFallback(name: string, s: FilingSnapshot): string {
   const f = auditSnapshot(s);
   const warn = f.filter((x) => x.level === "warn");
@@ -110,7 +102,6 @@ export async function POST(req: Request) {
   if (!messages) return NextResponse.json({ error: "bad input" }, { status: 400 });
   const last = messages[messages.length - 1].content;
 
-  // โหมดตรวจแบบ: ต้องล็อกอินและเป็นเจ้าของแบบ (โหลดจากฐานข้อมูลเอง ไม่เชื่อข้อมูลที่ไคลเอนต์ส่งมา)
   let review: { name: string; snap: FilingSnapshot } | null = null;
   if (body.filingId !== undefined) {
     if (typeof body.filingId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.filingId) || !hasDb) return NextResponse.json({ error: "bad input" }, { status: 400 });

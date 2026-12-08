@@ -1,7 +1,3 @@
-/**
- * กฎภาษีเก็บเป็นข้อมูลต่อปีภาษี (พ.ศ.) ไม่ฝังในโค้ดคำนวณ
- * verified:false = ยังไม่ได้ตรวจกับประกาศกรมสรรพากรปีนั้น ต้องตรวจก่อนใช้งานจริง
- */
 export type ExtraKind =
   | "healthSelf" | "healthParents" | "pension" | "pvd" | "rmf" | "nsf" | "thaiesg" | "thaiesgx"
   | "homeLoan" | "socialEnterprise" | "donation" | "donation2x" | "lifeSpouse" | "pregnancy" | "custom";
@@ -11,29 +7,29 @@ export type RentKind = "building" | "farmland" | "land" | "vehicle" | "other";
 export type ExtraRule = {
   label: string;
   hint: string;
-  cap?: number; // เพดานเป็นบาท
-  pctOfIncome?: number; // เพดานเป็น % ของเงินได้ (ใช้ค่าที่น้อยกว่าระหว่าง cap กับ %)
-  group?: "retire"; // กลุ่มที่มีเพดานรวมร่วมกัน
-  donation?: 1 | 2; // บริจาค: คูณ 1 หรือ 2 เท่า แต่รวมกันไม่เกิน 10% ของเงินได้หลังหักค่าใช้จ่ายและลดหย่อนอื่น
+  cap?: number;
+  pctOfIncome?: number;
+  group?: "retire";
+  donation?: 1 | 2;
 };
 
 export type TaxRules = {
   verified: boolean;
   note: string;
   brackets: { upTo: number; rate: number }[];
-  wageExpense: { rate: number; cap: number }; // 40(1)+40(2)
-  sellingFlatRate: number; // 40(8) แบบเหมา (ตัวอย่าง: ปรับตามประเภทกิจการจริง)
-  rentFlatRate: number; // 40(5) ค่าเริ่มต้นเมื่อไม่ระบุชนิดทรัพย์สิน
-  rentRates: Record<RentKind, { label: string; rate: number }>; // 40(5) เหมาตามชนิดทรัพย์สิน (rd.go.th/556.html)
-  royaltyExpense: { rate: number; cap: number }; // 40(3) ลิขสิทธิ์ เหมา 50% ไม่เกิน 100,000
-  profMedRate: number; // 40(6) ประกอบโรคศิลปะ เหมา 60%
-  profOtherRate: number; // 40(6) วิชาชีพอื่น (กฎหมาย วิศวกร สถาปนิก บัญชี ประณีตศิลป์) เหมา 30%
-  contractRate: number; // 40(7) รับเหมาก่อสร้าง เหมา 60%
+  wageExpense: { rate: number; cap: number };
+  sellingFlatRate: number;
+  rentFlatRate: number;
+  rentRates: Record<RentKind, { label: string; rate: number }>;
+  royaltyExpense: { rate: number; cap: number };
+  profMedRate: number;
+  profOtherRate: number;
+  contractRate: number;
   deductions: {
     personal: number;
     spouse: number;
     child: number;
-    childNew: number; // บุตรคนที่ 2 ขึ้นไปที่เกิดตั้งแต่ปี 2561
+    childNew: number;
     parent: number;
     maxParents: number;
     disabled: number;
@@ -84,9 +80,7 @@ const BASE: TaxRules = {
     socialSecurityCap: 9_000,
     lifeInsuranceCap: 100_000,
   },
-  // ปิดไว้ก่อน: ยังไม่ได้ตรวจเงื่อนไขกับกรมสรรพากร เปิดคืนเมื่อยืนยันกฎและเพิ่มเทสต์จากตัวอย่างทางการแล้ว
   alternativeMinimumTax: { enabled: true, rate: 0.005, threshold: 120_000, exemptUpTo: 5_000 },
-  // ค่าตัวอย่างจากคู่มือสรุปสิทธิลดหย่อน ต้องตรวจกับประกาศกรมสรรพากรปีนั้นก่อนใช้จริง
   retireGroupCap: 500_000,
   donationPctCap: 0.1,
   extras: {

@@ -1,9 +1,5 @@
 import type { Pile } from "./types";
 
-/**
- * วางแผนการเงินจากข้อความ: ผู้ใช้เล่าค่าใช้จ่าย (รายวัน/สัปดาห์/เดือน/ปี) → แยกเป็นหมวด → สร้างกองเงิน
- * ตัวเลขทั้งหมดคูณ/บวกด้วยโค้ดนี้ ไม่ให้ AI คิดเลข (AI ใช้แค่แยกประโยคเป็นรายการ)
- */
 export type Per = "day" | "week" | "month" | "year";
 export type PlanItem = { name: string; group: string; amount: number; per: Per };
 
@@ -49,7 +45,6 @@ const PER_WORDS: [RegExp, Per][] = [
 ];
 const FILLER = /(วันละ|ทุกวัน|รายวัน|สัปดาห์ละ|อาทิตย์ละ|รายสัปดาห์|ปีละ|รายปี|เดือนละ|รายเดือน|ประมาณ|ราว ๆ|ราวๆ|แล้วก็|และ|กับ|มี|ใช้|จ่าย|บาท|ต่อ|ละ)/g;
 
-/** กฎล้วน: อ่านข้อความเช่น "ค่าห้อง 6000 ข้าววันละ 150 เน็ต 600" */
 export function parsePlan(text: string): PlanItem[] {
   const items: PlanItem[] = [];
   const re = /([^\d\n,;，+]*?)(\d[\d,]*(?:\.\d+)?)\s*(k|K|พัน|หมื่น|แสน)?\s*(บาท)?\s*((?:\/|ต่อ)\s*(?:วัน|สัปดาห์|อาทิตย์|เดือน|ปี))?/g;
@@ -65,7 +60,6 @@ export function parsePlan(text: string): PlanItem[] {
   return items;
 }
 
-/** แปลงเป็นยอดต่อเดือน (ปัดเป็นบาท) */
 export function monthlyOf(i: Pick<PlanItem, "amount" | "per">): number {
   const f = i.per === "day" ? DAYS_PER_MONTH : i.per === "week" ? 52 / 12 : i.per === "year" ? 1 / 12 : 1;
   return Math.round(i.amount * f);
@@ -78,7 +72,6 @@ export function totalMonthly(items: PlanItem[]): number {
   return items.reduce((a, i) => a + monthlyOf(i), 0);
 }
 
-/** รวมรายการเป็นกอง (หนึ่งหมวด = หนึ่งกอง) แล้วรวมเข้ากองเดิม: ชื่อซ้ำให้ทับ */
 export function buildPiles(items: PlanItem[], existing: Pile[], mkId: () => string): Pile[] {
   const by = new Map<string, { sum: number; notes: string[] }>();
   for (const it of items) {
@@ -93,7 +86,6 @@ export function buildPiles(items: PlanItem[], existing: Pile[], mkId: () => stri
   return [...kept, ...incoming.map((x) => ({ id: mkId(), name: x.name, mode: "amount" as const, value: x.value, note: x.note }))];
 }
 
-/** ตรวจผลจาก AI ให้ได้รูปแบบที่ปลอดภัยเท่านั้น */
 export function sanitizePlanItems(raw: unknown): PlanItem[] | null {
   const arr = Array.isArray(raw) ? raw : null;
   if (!arr || !arr.length) return null;

@@ -20,7 +20,6 @@ const msgOf = (e: unknown) => {
   return (code && ERR[code]) || "สร้างไม่สำเร็จ ลองใหม่อีกครั้ง (ต้องเข้าสู่ระบบและตั้งค่าฐานข้อมูล)";
 };
 
-/** ปุ่มสร้างแบบยื่นภาษี: กดได้เมื่อ Checklist ครบและข้อมูลในแบบครบ แล้วพาไปหน้ารวมแบบ */
 export function FilingCreate({
   snapshot,
   gaps,
@@ -30,7 +29,6 @@ export function FilingCreate({
   snapshot: FilingSnapshot | null;
   gaps: string[];
   defaultName: string;
-  /** จำนวนข้อ Checklist ที่ยังไม่ติ๊ก (0 = ครบ) */
   checklistLeft: number;
 }) {
   const router = useRouter();

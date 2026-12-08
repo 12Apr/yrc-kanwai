@@ -4,7 +4,6 @@ type TxInput = Omit<Tx, "id">;
 const isNum = (v: unknown, max = 1e9): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : undefined);
 
-/** ตรวจรายการจากไคลเอนต์ให้ได้รูปแบบที่ปลอดภัยเท่านั้น (partial = ใช้กับการแก้ไข) */
 export function sanitizeTx(raw: unknown, partial = false): Partial<TxInput> | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -43,7 +42,6 @@ export function sanitizeTx(raw: unknown, partial = false): Partial<TxInput> | nu
   return o;
 }
 
-/** โปรไฟล์เป็น JSON ก้อนเดียว: ต้องเป็นอ็อบเจ็กต์และไม่ใหญ่เกินไป */
 export function sanitizeProfile(raw: unknown): Partial<Profile> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   try {
@@ -54,7 +52,6 @@ export function sanitizeProfile(raw: unknown): Partial<Profile> | null {
   return raw as Partial<Profile>;
 }
 
-/** ชื่อแบบ: 1–40 ตัวอักษร ไม่มีขึ้นบรรทัดใหม่ */
 export function cleanName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const s = raw.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();

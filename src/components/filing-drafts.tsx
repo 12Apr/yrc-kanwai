@@ -23,7 +23,6 @@ const msgOf = (e: unknown) => {
   return (code && ERR[code]) || "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง";
 };
 
-/** หน้ารวมแบบที่สร้างไว้ (สูงสุด 3) เรียงแบบล่าสุดไว้บนสุด ส่งให้น้องกันตรวจก่อนยื่นจริงได้ */
 export function FilingDrafts() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState("");

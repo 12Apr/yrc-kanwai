@@ -55,7 +55,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4">
-      {/* หัวข้อหน้า */}
+      {}
       <section className="space-y-2 pt-1">
         <p className="flex items-center gap-2 text-xs font-semibold text-primary">
           <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden /> ภาพรวมการเงิน
@@ -78,7 +78,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
       <div className="min-w-0 space-y-4 lg:col-span-2">
-      {/* การ์ดเงินที่ใช้ได้จริง */}
+      {}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#12755a] via-[#0e5a45] to-[#0a3f31] p-5 text-white shadow-lg">
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full border border-white/10" aria-hidden />
         <div className="pointer-events-none absolute -right-2 top-2 h-32 w-32 rounded-full border border-white/10" aria-hidden />
@@ -131,7 +131,7 @@ export default function Dashboard() {
         </Link>
       )}
 
-      {/* สรุป 7 วันล่าสุด */}
+      {}
       <section className="rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center gap-3">
           <IconTile icon={CalendarDays} />
@@ -152,7 +152,7 @@ export default function Dashboard() {
         </p>
       </section>
 
-      {/* ประมาณภาษีปีนี้ */}
+      {}
       <section className="rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center gap-3">
           <IconTile icon={FileText} />
@@ -204,7 +204,7 @@ export default function Dashboard() {
         </Link>
       </section>
 
-      {/* รายการล่าสุด */}
+      {}
       <section className="rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">รายการล่าสุด</h2>

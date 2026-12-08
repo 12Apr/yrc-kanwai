@@ -1,9 +1,5 @@
 import type { TaxInput, TaxResult } from "./tax/calculateTax";
 
-/**
- * "แบบ" = ภาพนิ่งของตัวเลขที่ผู้ใช้กรอกในตัวช่วย ภ.ง.ด.90/91 + ผลคำนวณจากโค้ด ณ ตอนที่สร้าง
- * ใช้ส่งให้แชตบอทตรวจ (AI ดูได้ ไม่คำนวณใหม่) ไม่มีชื่อ-นามสกุล เลขบัตร หรือเลขบัญชี
- */
 export const MAX_FILINGS = 3;
 export const INCOME_KEYS = ["salary", "freelance", "royalty", "interest", "rent", "profMed", "profOther", "contract", "selling"] as const;
 export type IncomeKey = (typeof INCOME_KEYS)[number];
@@ -37,7 +33,6 @@ export type FilingSnapshot = {
   extras: { kind: string; label: string; entered: number; allowed: number; limited: boolean }[];
   result: { assessable: number; expenseDeduction: number; deductionsTotal: number; netIncome: number; tax: number; minimumTaxApplied: boolean; payable: number; refund: number };
   rulesVerified: boolean;
-  /** ยอดที่จดไว้ในแอปปีนี้ (ใช้เทียบกับตัวเลขที่กรอกในแบบ) */
   recorded: { salary: number; freelance: number; selling: number; interest: number; rent: number; unknownTotal: number; unknownCount: number };
 };
 
@@ -81,7 +76,6 @@ export function buildSnapshot(a: {
   };
 }
 
-/** ข้อมูลยังไม่ครบ → สร้างแบบไม่ได้ (คืนรายการสิ่งที่ขาด) */
 export function filingGaps(a: { form: "90" | "91"; jobs: string[]; income: Record<string, number>; salaryFilled: boolean }): string[] {
   const g: string[] = [];
   const total = INCOME_KEYS.reduce((s, k) => s + (a.income[k] ?? 0), 0);
@@ -95,7 +89,6 @@ export function filingGaps(a: { form: "90" | "91"; jobs: string[]; income: Recor
 export type Finding = { level: "warn" | "info"; text: string };
 const f = (n: number) => Math.round(n).toLocaleString("th-TH");
 
-/** ตรวจเบื้องต้นด้วยกฎ (ไม่ใช้ AI) ผลนี้แสดงให้ผู้ใช้เห็นเสมอและส่งให้ AI ใช้ประกอบ */
 export function auditSnapshot(s: FilingSnapshot): Finding[] {
   const out: Finding[] = [];
   const rec = s.recorded;
@@ -121,7 +114,6 @@ export function auditSnapshot(s: FilingSnapshot): Finding[] {
   return out;
 }
 
-/** ชุดตัวเลขที่ปรากฏในแบบ (ใช้ให้ตัวตรวจคำตอบ AI อนุญาตให้ "อ้างถึง" ตัวเลขเหล่านี้ได้) */
 export function snapshotNumbers(s: FilingSnapshot): Set<string> {
   const set = new Set<string>();
   const add = (n: number) => {
@@ -138,7 +130,6 @@ export function snapshotNumbers(s: FilingSnapshot): Set<string> {
 
 const NUM_FIELDS_RESULT = ["assessable", "expenseDeduction", "deductionsTotal", "netIncome", "tax", "payable", "refund"] as const;
 
-/** ตรวจ/สร้าง snapshot ใหม่จากข้อมูลที่ไคลเอนต์ส่งมา (กัน JSON แปลก ๆ และข้อความยาว) */
 export function sanitizeSnapshot(raw: unknown): FilingSnapshot | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;

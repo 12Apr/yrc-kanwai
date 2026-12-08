@@ -8,7 +8,6 @@ export const runtime = "nodejs";
 
 export const GET = (req: Request) => withUser(req, async (db, uid) => NextResponse.json({ filings: await listFilings(db, uid) }));
 
-/** สร้างแบบใหม่ (ไม่เกิน 3 แบบ ชื่อไม่ซ้ำ) */
 export const POST = (req: Request) =>
   withUser(req, async (db, uid) => {
     const body = (await req.json().catch(() => null)) as { name?: unknown; snapshot?: unknown } | null;

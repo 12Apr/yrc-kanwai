@@ -8,14 +8,12 @@ import { cn } from "@/lib/utils";
 export type CItem = { id: string; title: string; detail?: string; optional?: boolean; badge?: string };
 export type CSection = { title?: string; items: CItem[] };
 
-/** นับความคืบหน้า: ข้อที่เป็น "(ถ้ามี)" ไม่นับรวม */
 export function checklistProgress(sections: CSection[], checked: Record<string, boolean>) {
   const required = sections.flatMap((s) => s.items).filter((i) => !i.optional);
   const done = required.filter((i) => checked[i.id]).length;
   return { total: required.length, done, complete: required.length > 0 && done === required.length };
 }
 
-/** กล่องเล็ก แตะแล้วเปิด popup ให้ติ๊ก Checklist */
 export function ChecklistBox({
   testId,
   title,

@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-/** ตารางหลักของแอป (Drizzle ORM → Postgres/Supabase) ทุกแถวผูกกับ user_id ของผู้ใช้ที่ล็อกอินด้วย Google */
 export const transactions = pgTable(
   "transactions",
   {
@@ -29,7 +28,6 @@ export const profiles = pgTable("profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** "แบบ" ที่ผู้ใช้สร้างจากตัวช่วย ภ.ง.ด.90/91 (ภาพนิ่งของตัวเลข + ผลคำนวณ) สร้างได้ไม่เกิน 3 แบบต่อผู้ใช้ */
 export const filings = pgTable(
   "filings",
   {
