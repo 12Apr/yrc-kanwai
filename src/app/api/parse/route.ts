@@ -4,11 +4,12 @@ import { matchPile } from "@/lib/pile-match";
 import { EXPENSE_CATEGORIES, INCOME_TYPES, type Pile } from "@/lib/types";
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { text?: string; piles?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { text?: string; piles?: unknown; today?: unknown };
   const text = body.text;
   if (!text || typeof text !== "string" || text.length > 300) {
     return NextResponse.json({ error: "bad input" }, { status: 400 });
   }
+  const today = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : undefined;
   const piles: Pile[] = Array.isArray(body.piles)
     ? body.piles
         .slice(0, 20)
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
       const id = p.pile && pileIds.has(p.pile) ? p.pile : matchPile(p, piles);
       return { ...p, pile: id ?? undefined };
     });
-  const fallback = { items: withPile(parseMany(text)) };
+  const fallback = { items: withPile(parseMany(text, today)) };
   const gemini = process.env.GEMINI_API_KEY;
   const claude = process.env.ANTHROPIC_API_KEY;
   if (!gemini && !claude) return NextResponse.json(fallback);
@@ -78,7 +79,10 @@ Examples:
     const items = raws.slice(0, 10).map((r) => sanitizeAi(r, text));
     if (!items.length || items.some((x) => !x)) return NextResponse.json(fallback);
     const ai = items as Parsed[];
-    const merged = ai.length === fallback.items.length ? fallback.items.map((r, i) => (unsure(r) ? ai[i] : r)) : ai;
+    const dates = fallback.items.map((x) => x.date);
+    const same = dates.length > 0 && dates.every((d) => d === dates[0]);
+    const withDate = ai.map((a, i) => ({ ...a, date: ai.length === dates.length ? dates[i] : same ? dates[0] : undefined }));
+    const merged = ai.length === fallback.items.length ? fallback.items.map((r, i) => (unsure(r) ? withDate[i] : r)) : withDate;
     return NextResponse.json({ items: withPile(merged) });
   } catch {
     return NextResponse.json(fallback);

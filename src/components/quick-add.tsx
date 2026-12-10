@@ -121,7 +121,7 @@ const toDraft = (p: Parsed): Draft => ({
   category: p.kind === "expense" ? p.category : "อื่น ๆ",
   pile: p.kind === "expense" ? (p.pile ?? "") : "",
   incomeType: p.incomeType ?? "unknown",
-  date: todayStr(),
+  date: p.date ?? todayStr(),
   withheld: p.withheld ? String(p.withheld) : "",
   note: p.note,
 });
@@ -143,11 +143,11 @@ export function QuickAdd() {
     setBusy(true);
     let items: Parsed[];
     try {
-      const res = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, piles: (profile.piles ?? []).map((p) => ({ id: p.id, name: p.name })) }) });
+      const res = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, today: todayStr(), piles: (profile.piles ?? []).map((p) => ({ id: p.id, name: p.name })) }) });
       const data = res.ok ? await res.json() : null;
-      items = Array.isArray(data?.items) && data.items.length ? data.items : data?.kind ? [data] : parseMany(text);
+      items = Array.isArray(data?.items) && data.items.length ? data.items : data?.kind ? [data] : parseMany(text, todayStr());
     } catch {
-      items = parseMany(text);
+      items = parseMany(text, todayStr());
     }
     setBusy(false);
     setEntries(items.map((p) => applyLearned(p, profile.learned)).map((p) => ({ parsed: p, draft: toDraft(p) })));

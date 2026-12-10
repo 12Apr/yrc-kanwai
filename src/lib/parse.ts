@@ -5,6 +5,7 @@ export type Parsed = {
   amount: number;
   category: string;
   pile?: string;
+  date?: string;
   incomeType?: IncomeType;
   withheld?: number;
   note: string;
@@ -98,8 +99,91 @@ export function splitEntries(input: string): string[] {
   return out.length ? out.slice(0, 10) : [input.trim()];
 }
 
-export function parseMany(input: string): Parsed[] {
-  return splitEntries(input).map((x) => parseWithRules(x));
+const ymdOf = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const parseYmd = (s: string): Date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date();
+};
+
+const DATE_RE = /เมื่อวานซืน|เมื่อวานนี้|เมื่อวาน|วานนี้|วานซืน|วันนี้|(\d{1,3})\s*วัน\s*(?:ก่อน|ที่แล้ว|ที่ผ่านมา)|(?:เมื่อ)?วันที่\s*(\d{1,2})(?!\d|\s*[/.-]\s*\d)|(?<![\d/.])(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?(?![\d/.])/g;
+
+function resolveDate(m: RegExpExecArray, base: Date): string | null {
+  const w = m[0];
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  if (/เมื่อวานซืน|วานซืน/.test(w)) d.setDate(d.getDate() - 2);
+  else if (/เมื่อวาน|วานนี้/.test(w)) d.setDate(d.getDate() - 1);
+  else if (/วันนี้/.test(w)) return ymdOf(d);
+  else if (m[1]) {
+    const n = parseInt(m[1], 10);
+    if (n > 366) return null;
+    d.setDate(d.getDate() - n);
+  } else if (m[2]) {
+    const day = parseInt(m[2], 10);
+    if (day < 1 || day > 31) return null;
+    let y = base.getFullYear();
+    let mo = base.getMonth();
+    if (day > base.getDate()) {
+      mo -= 1;
+      if (mo < 0) {
+        mo = 11;
+        y -= 1;
+      }
+    }
+    const t = new Date(y, mo, day);
+    if (t.getMonth() !== mo) return null;
+    return ymdOf(t);
+  } else if (m[3] && m[4]) {
+    const day = parseInt(m[3], 10);
+    const mo = parseInt(m[4], 10) - 1;
+    if (day < 1 || day > 31 || mo < 0 || mo > 11) return null;
+    let y = base.getFullYear();
+    if (m[5]) {
+      y = parseInt(m[5], 10);
+      if (y > 2400) y -= 543;
+      else if (y < 100) y += 2000;
+    } else if (new Date(y, mo, day) > base) y -= 1;
+    const t = new Date(y, mo, day);
+    if (t.getMonth() !== mo) return null;
+    return ymdOf(t);
+  } else return null;
+  return ymdOf(d);
+}
+
+export function splitByDate(input: string, today?: string): { text: string; date?: string }[] {
+  const base = today ? parseYmd(today) : new Date();
+  const src = normalizeDigits(input);
+  const hits: { start: number; end: number; date: string }[] = [];
+  for (const m of src.matchAll(DATE_RE)) {
+    const date = resolveDate(m as RegExpExecArray, base);
+    if (date) hits.push({ start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, date });
+  }
+  if (!hits.length) return [{ text: src }];
+  const clean = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "");
+  if (hits.length === 1) {
+    const h = hits[0];
+    return [{ text: clean(src.slice(0, h.start) + " " + src.slice(h.end)), date: h.date }];
+  }
+  const out: { text: string; date?: string }[] = [];
+  const head = clean(src.slice(0, hits[0].start));
+  if (head) out.push({ text: head });
+  hits.forEach((h, i) => {
+    const t = clean(src.slice(h.end, hits[i + 1]?.start ?? src.length));
+    if (t) out.push({ text: t, date: h.date });
+  });
+  return out.length ? out : [{ text: clean(src) }];
+}
+
+export function parseMany(input: string, today?: string): Parsed[] {
+  const res: Parsed[] = [];
+  for (const part of splitByDate(input, today)) {
+    for (const seg of splitEntries(part.text)) {
+      const p = parseWithRules(seg);
+      res.push(part.date ? { ...p, date: part.date } : p);
+    }
+  }
+  return res.length ? res.slice(0, 10) : [parseWithRules(input)];
 }
 
 export function parseWithRules(input: string): Parsed {
