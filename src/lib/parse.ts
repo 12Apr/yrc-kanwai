@@ -16,8 +16,29 @@ export type Parsed = {
 const THAI_DIGITS = "๐๑๒๓๔๕๖๗๘๙";
 const normalizeDigits = (s: string) => s.replace(/[๐-๙]/g, (c) => String(THAI_DIGITS.indexOf(c)));
 
+const NUM = "(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|K|พัน|หมื่น|แสน)?";
+const WH_AMOUNT = new RegExp(
+  "(?:(?:ถูก|โดน)?หัก\\s*ภาษี(?:\\s*ณ\\s*ที่\\s*จ่าย)?(?:\\s*ไว้)?|(?:ถูก|โดน)หัก\\s*ณ\\s*ที่\\s*จ่าย|ภาษี\\s*ณ\\s*ที่\\s*จ่าย|ภาษีหัก\\s*ณ\\s*ที่\\s*จ่าย|หัก\\s*ณ\\s*ที่\\s*จ่าย|withholding(?:\\s*tax)?)\\s*(?:จำนวน|เป็น|=|:)?\\s*" + NUM + "(?!\\s*%)",
+  "i",
+);
+
+function unitValue(n: string, u?: string): number {
+  let v = parseFloat(n.replace(/,/g, ""));
+  if (u === "k" || u === "K" || u === "พัน") v *= 1000;
+  else if (u === "หมื่น") v *= 10000;
+  else if (u === "แสน") v *= 100000;
+  return v;
+}
+
+function extractWithheldAmount(text: string): number {
+  const m = WH_AMOUNT.exec(normalizeDigits(text));
+  if (!m) return 0;
+  const v = unitValue(m[1], m[2]);
+  return isFinite(v) ? v : 0;
+}
+
 function extractAmount(text: string): number {
-  const t = normalizeDigits(text).replace(/หัก[^\d]*\d+(\.\d+)?\s*%/g, " ");
+  const t = normalizeDigits(text).replace(/หัก[^\d]*\d+(\.\d+)?\s*%/g, " ").replace(new RegExp(WH_AMOUNT.source, "gi"), " ");
   const m = [...t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|K|พัน|หมื่น|แสน)?/g)];
   let best = 0;
   for (const x of m) {
@@ -194,7 +215,9 @@ export function parseWithRules(input: string): Parsed {
   const isIncome = incomeHit && !outgoingHit;
   const conflict = incomeHit && outgoingHit;
   const wh = text.match(/หัก[^\d]*(\d+(?:\.\d+)?)\s*%/);
-  const withheld = wh && amount ? Math.round((amount * parseFloat(wh[1])) / 100) : undefined;
+  const whAmount = extractWithheldAmount(text);
+  const withheld =
+    whAmount > 0 && amount > whAmount ? Math.round(whAmount) : wh && amount ? Math.round((amount * parseFloat(wh[1])) / 100) : undefined;
 
   if (!isIncome) {
     return {

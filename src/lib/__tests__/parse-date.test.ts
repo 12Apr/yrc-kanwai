@@ -31,3 +31,22 @@ describe("parse date", () => {
     expect(parseMany("กินข้าว 60", T)[0].date).toBeUndefined();
   });
 });
+
+import { parseWithRules } from "../parse";
+
+describe("withheld amount", () => {
+  it("เงินเดือน หักภาษี ณ ที่จ่าย จำนวนเงิน", () => {
+    const r = parseWithRules("เงินเดือนเข้า 32,000 หักประกันสังคม 750 หักภาษี ณ ที่จ่าย 1,200");
+    expect(r.kind).toBe("income");
+    expect(r.amount).toBe(32000);
+    expect(r.withheld).toBe(1200);
+  });
+  it("variants", () => {
+    expect(parseWithRules("ค่าจ้างฟรีแลนซ์ 15000 โดนหักภาษี 450").withheld).toBe(450);
+    expect(parseWithRules("ค่าจ้างออกแบบ 10000 หักณที่จ่าย 300").withheld).toBe(300);
+    expect(parseWithRules("ค่าจ้างออกแบบ 15000 หัก 3%").withheld).toBe(450);
+  });
+  it("does not treat social security as withholding", () => {
+    expect(parseWithRules("เงินเดือน 30000 หักประกันสังคม 750").withheld).toBeUndefined();
+  });
+});
