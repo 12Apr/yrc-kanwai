@@ -16,6 +16,36 @@ export type Parsed = {
 const THAI_DIGITS = "๐๑๒๓๔๕๖๗๘๙";
 const normalizeDigits = (s: string) => s.replace(/[๐-๙]/g, (c) => String(THAI_DIGITS.indexOf(c)));
 
+const WORD_DIGIT: Record<string, number> = { ศูนย์: 0, หนึ่ง: 1, เอ็ด: 1, สอง: 2, ยี่: 2, สาม: 3, สี่: 4, ห้า: 5, หก: 6, เจ็ด: 7, แปด: 8, เก้า: 9 };
+const WORD_MULT: Record<string, number> = { สิบ: 10, ร้อย: 100, พัน: 1000, หมื่น: 10000, แสน: 100000, ล้าน: 1000000 };
+const NUM_TOKEN = "(?:ศูนย์|หนึ่ง|เอ็ด|สอง|ยี่|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ร้อย|พัน|หมื่น|แสน|ล้าน)";
+const AFTER_NUM = "(?=\\s|$|[,;/.)]|บาท|฿|ละ|ต่อ|และ|แล้ว|ค่า|\\d)";
+const WORDS_RE = new RegExp(`${NUM_TOKEN}+(?!ละ|เปอร์เซ็นต์)${AFTER_NUM}`, "g");
+const TOKEN_RE = new RegExp(NUM_TOKEN, "g");
+const DIGIT_UNIT_RE = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*ร้อย(?!ละ|เปอร์เซ็นต์)${AFTER_NUM}`, "g");
+
+function wordsToNumber(w: string): number | null {
+  const tokens = w.match(TOKEN_RE) ?? [];
+  if (!tokens.some((t) => t in WORD_MULT)) return null;
+  let total = 0;
+  let cur = 0;
+  for (const t of tokens) {
+    if (t in WORD_MULT) {
+      total += (cur || 1) * WORD_MULT[t];
+      cur = 0;
+    } else cur = WORD_DIGIT[t];
+  }
+  return total + cur;
+}
+
+export function normalizeNumbers(input: string): string {
+  const t = normalizeDigits(input).replace(DIGIT_UNIT_RE, (_, n: string) => ` ${Math.round(parseFloat(n) * 100)} `);
+  return t.replace(WORDS_RE, (w) => {
+    const v = wordsToNumber(w);
+    return v === null ? w : ` ${v} `;
+  }).replace(/[ \t]{2,}/g, " ");
+}
+
 const NUM = "(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|K|พัน|หมื่น|แสน)?";
 const WH_AMOUNT = new RegExp(
   "(?:(?:ถูก|โดน)?หัก\\s*ภาษี(?:\\s*ณ\\s*ที่\\s*จ่าย)?(?:\\s*ไว้)?|(?:ถูก|โดน)หัก\\s*ณ\\s*ที่\\s*จ่าย|ภาษี\\s*ณ\\s*ที่\\s*จ่าย|ภาษีหัก\\s*ณ\\s*ที่\\s*จ่าย|หัก\\s*ณ\\s*ที่\\s*จ่าย|withholding(?:\\s*tax)?)\\s*(?:จำนวน|เป็น|=|:)?\\s*" + NUM + "(?!\\s*%)",
@@ -174,7 +204,7 @@ function resolveDate(m: RegExpExecArray, base: Date): string | null {
 
 export function splitByDate(input: string, today?: string): { text: string; date?: string }[] {
   const base = today ? parseYmd(today) : new Date();
-  const src = normalizeDigits(input);
+  const src = normalizeNumbers(input);
   const hits: { start: number; end: number; date: string }[] = [];
   for (const m of src.matchAll(DATE_RE)) {
     const date = resolveDate(m as RegExpExecArray, base);
@@ -208,7 +238,7 @@ export function parseMany(input: string, today?: string): Parsed[] {
 }
 
 export function parseWithRules(input: string): Parsed {
-  const text = normalizeDigits(input.trim());
+  const text = normalizeNumbers(input.trim());
   const amount = extractAmount(text);
   const incomeHit = INCOME_WORDS.test(text) || /refund/i.test(text) || /(^|[^a-z])ot([^a-z]|$)/i.test(text) || PERSON_GIVES_ME.test(text) || /(^|\s)\+/.test(text);
   const outgoingHit = OUTGOING_WORDS.test(text) && !CLIENT_PAYS.test(text) && !PERSON_TRANSFERS_TO_ME.test(text) && !PERSON_GIVES_ME.test(text);
