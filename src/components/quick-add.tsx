@@ -10,13 +10,15 @@ import { Badge } from "@/components/ui/badge";
 import { useData } from "@/lib/data-context";
 import { applyLearned, learnFrom, parseMany, type Parsed } from "@/lib/parse";
 import { todayStr } from "@/lib/tax/estimate";
-import { EXPENSE_CATEGORIES, INCOME_TYPES, INCOME_TYPE_INFO, type IncomeType } from "@/lib/types";
+import { matchPile } from "@/lib/pile-match";
+import { EXPENSE_CATEGORIES, INCOME_TYPES, INCOME_TYPE_INFO, type IncomeType, type Pile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Draft = {
   kind: "income" | "expense";
   amount: string;
   category: string;
+  pile: string;
   incomeType: IncomeType;
   date: string;
   withheld: string;
@@ -27,13 +29,14 @@ const emptyDraft = (): Draft => ({
   kind: "expense",
   amount: "",
   category: "อาหาร",
+  pile: "",
   incomeType: "freelance",
   date: todayStr(),
   withheld: "",
   note: "",
 });
 
-function Editor({ draft, setDraft, lowConfidence, uid = "e" }: { draft: Draft; setDraft: (d: Draft) => void; lowConfidence?: boolean; uid?: string }) {
+function Editor({ draft, setDraft, lowConfidence, uid = "e", piles = [] }: { draft: Draft; setDraft: (d: Draft) => void; lowConfidence?: boolean; uid?: string; piles?: Pile[] }) {
   const set = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
   return (
     <div className="space-y-3">
@@ -70,6 +73,17 @@ function Editor({ draft, setDraft, lowConfidence, uid = "e" }: { draft: Draft; s
               <option key={c}>{c}</option>
             ))}
           </Select>
+          {piles.length > 0 && (
+            <div className="space-y-1.5 pt-1.5">
+              <Label htmlFor={`${uid}-pile`}>กองเงิน</Label>
+              <Select id={`${uid}-pile`} value={draft.pile} onChange={(e) => set({ pile: e.target.value })}>
+                <option value="">ไม่ระบุกอง</option>
+                {piles.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -105,6 +119,7 @@ const toDraft = (p: Parsed): Draft => ({
   kind: p.kind,
   amount: p.amount ? String(p.amount) : "",
   category: p.kind === "expense" ? p.category : "อื่น ๆ",
+  pile: p.kind === "expense" ? (p.pile ?? "") : "",
   incomeType: p.incomeType ?? "unknown",
   date: todayStr(),
   withheld: p.withheld ? String(p.withheld) : "",
@@ -128,7 +143,7 @@ export function QuickAdd() {
     setBusy(true);
     let items: Parsed[];
     try {
-      const res = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+      const res = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, piles: (profile.piles ?? []).map((p) => ({ id: p.id, name: p.name })) }) });
       const data = res.ok ? await res.json() : null;
       items = Array.isArray(data?.items) && data.items.length ? data.items : data?.kind ? [data] : parseMany(text);
     } catch {
@@ -160,6 +175,7 @@ export function QuickAdd() {
         date: draft.date,
         incomeType: isIncome ? draft.incomeType : undefined,
         note: draft.note || undefined,
+        pile: !isIncome ? draft.pile || matchPile({ category: draft.category, note: draft.note }, profile.piles ?? []) || undefined : undefined,
         withheld: isIncome && draft.withheld ? parseFloat(draft.withheld) || undefined : undefined,
       });
     }
@@ -258,7 +274,7 @@ export function QuickAdd() {
                       <span>ระบบไม่แน่ใจว่าเงินก้อนนี้ต้องเสียภาษีหรือไม่ ช่วยเลือกประเภทให้หน่อย ถ้ายังไม่แน่ใจ ระบบจะกันภาษีเผื่อไว้ก่อน</span>
                     </div>
                   )}
-                  <Editor uid={`e${idx}`} draft={e.draft} setDraft={(d) => setEntryDraft(idx, d)} lowConfidence={lowConf} />
+                  <Editor uid={`e${idx}`} draft={e.draft} setDraft={(d) => setEntryDraft(idx, d)} lowConfidence={lowConf} piles={profile.piles ?? []} />
                 </div>
               );
             })}

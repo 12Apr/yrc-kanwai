@@ -45,7 +45,6 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      {}
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#12755a] via-[#0e5a45] to-[#0a3f31] p-10 text-white lg:flex">
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/5" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-white/5" aria-hidden />
@@ -67,7 +66,6 @@ export default function LoginPage() {
         <p className="relative text-xs text-white/60">© KanWai</p>
       </aside>
 
-      {}
       <main className="flex flex-col items-center justify-center bg-background px-5 py-10">
         <div className="mb-8 lg:hidden"><Brand /></div>
         {!hasSupabase ? (

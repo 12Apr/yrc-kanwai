@@ -58,7 +58,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen md:pl-60">
-      {}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r bg-card md:flex" data-testid="sidebar">
         <div className="px-4 py-5">
           <Brand />
@@ -88,7 +87,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {}
       <div className="sticky top-0 z-10 hidden h-14 items-center border-b bg-background/90 px-8 backdrop-blur md:flex">
         <p className="text-sm text-muted-foreground">
           จัดการเงิน <span className="mx-1">/</span> <span className="font-semibold text-foreground">{title}</span>
@@ -96,7 +94,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="mx-auto max-w-3xl px-4 pb-24 pt-4 md:max-w-6xl md:px-8 md:pb-10 md:pt-6">
-        {}
         <header className="mb-4 flex items-center justify-between md:hidden">
           <Brand />
           <button onClick={signOut} aria-label="ออกจากระบบ" className="text-muted-foreground hover:text-foreground">
@@ -113,7 +110,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {ready && <ChatWidget />}
 
-      {}
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t bg-card/95 backdrop-blur md:hidden">
         <ul className="mx-auto flex max-w-3xl">
           {NAV.map(({ href, label, icon: Icon }) => (

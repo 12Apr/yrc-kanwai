@@ -169,9 +169,11 @@ export function FilingDrafts() {
           <span className="text-xs font-semibold">สร้างแบบใหม่</span>
         </Link>
       )}
-      <p className="text-center text-xs text-muted-foreground">
-        KunWai คือเว็บแอปพลิเคชั่นช่วยในการวางแผนการเงินเเละภาษีสามารถผิดพลาดได้
-      </p>
+      {rows && rows.length > 0 && (
+        <p className="text-center text-xs text-muted-foreground">
+          สร้างได้สูงสุด {MAX_FILINGS} แบบ ({rows.length}/{MAX_FILINGS}) ครบแล้วต้องลบแบบเก่าก่อนจึงจะสร้างใหม่ได้
+        </p>
+      )}
       {confirmRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmRow(null)}>
           <div

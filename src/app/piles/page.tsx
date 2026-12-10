@@ -5,20 +5,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowUpRight,
-  Briefcase,
   Car,
   Coffee,
   Film,
   GraduationCap,
   HeartPulse,
   Home,
-    MoreHorizontal,
   PiggyBank,
   Plus,
   ShieldCheck,
   Pointer,
-  Receipt,
   ShoppingBag,
   Sparkles,
   Wallet,
@@ -31,27 +27,14 @@ import { Input, Select } from "@/components/ui/input";
 import { useData } from "@/lib/data-context";
 import { estimateYear, monthSummary, todayStr } from "@/lib/tax/estimate";
 import { buildPiles, totalMonthly, type PlanItem } from "@/lib/plan";
-import { EXPENSE_CATEGORIES, type Pile } from "@/lib/types";
+import { pileOf } from "@/lib/pile-match";
+import { type Pile } from "@/lib/types";
 import { baht, cn, num } from "@/lib/utils";
 
 const COLORS = ["#0f766e", "#d97706", "#2563eb", "#9333ea", "#db2777", "#65a30d", "#0891b2", "#ea580c"];
 const PRESETS = ["ค่าใช้จ่ายประจำ", "เงินฉุกเฉิน", "เก็บเงินออม", "ลงทุน", "เที่ยว/ของรางวัล", "ให้ครอบครัว"];
 
 const uid = () => Math.random().toString(36).slice(2, 9);
-
-const CORE_CATS = ["อาหาร", "ที่พัก", "บิล/สาธารณูปโภค", "เดินทาง"];
-const CAT: Record<string, { icon: LucideIcon; desc: string; tint: string }> = {
-  "อาหาร": { icon: Coffee, desc: "มื้ออาหารและเครื่องดื่ม", tint: "bg-orange-50" },
-  "ที่พัก": { icon: Home, desc: "ค่าเช่าและที่อยู่อาศัย", tint: "bg-emerald-50" },
-  "บิล/สาธารณูปโภค": { icon: Zap, desc: "ค่าน้ำ ค่าไฟ และอินเทอร์เน็ต", tint: "bg-sky-50" },
-  "เดินทาง": { icon: Car, desc: "ค่าเดินทางและน้ำมัน", tint: "bg-violet-50" },
-  "ช้อปปิ้ง": { icon: ShoppingBag, desc: "ของใช้และช้อปปิ้ง", tint: "bg-pink-50" },
-  "สุขภาพ": { icon: HeartPulse, desc: "ค่ารักษาและดูแลสุขภาพ", tint: "bg-rose-50" },
-  "บันเทิง": { icon: Film, desc: "ความบันเทิงและพักผ่อน", tint: "bg-fuchsia-50" },
-  "ต้นทุนงาน": { icon: Briefcase, desc: "ต้นทุนที่ใช้ทำงาน", tint: "bg-amber-50" },
-  "ลงทุน/ออม": { icon: PiggyBank, desc: "เงินออมและการลงทุน", tint: "bg-teal-50" },
-  "อื่น ๆ": { icon: MoreHorizontal, desc: "รายจ่ายอื่น ๆ", tint: "bg-slate-100" },
-};
 
 const PILE_ICONS: [RegExp, LucideIcon][] = [
   [/อยู่อาศัย|ห้อง|เช่า|ที่พัก|บ้าน/, Home],
@@ -82,17 +65,6 @@ export default function PilesPage() {
   const est = useMemo(() => estimateYear(txs, profile, today), [txs, profile, today]);
   const m = useMemo(() => monthSummary(txs, est, month), [txs, est, month]);
 
-  const cats = useMemo(() => {
-    const monthExp = txs.filter((t) => t.kind === "expense" && t.date.startsWith(month));
-    const total = monthExp.reduce((a, t) => a + t.amount, 0);
-    return EXPENSE_CATEGORIES.map((name) => {
-      const list = monthExp.filter((t) => t.category === name);
-      const amount = list.reduce((a, t) => a + t.amount, 0);
-      return { name: name as string, count: list.length, amount, share: total > 0 ? (amount / total) * 100 : 0 };
-    }).filter((c) => CORE_CATS.includes(c.name) || c.count > 0)
-      .sort((a, b) => CORE_CATS.indexOf(a.name) - CORE_CATS.indexOf(b.name) || b.amount - a.amount);
-  }, [txs, month]);
-
   const [piles, setPiles] = useState<Pile[]>(profile.piles ?? []);
   const [baseMode, setBaseMode] = useState(profile.pileBase ?? "usable");
   const [custom, setCustom] = useState(String(profile.pileCustomBase || ""));
@@ -120,7 +92,23 @@ export default function PilesPage() {
   }, [piles, baseMode, custom, income]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const base = baseMode === "custom" ? Math.max(0, parseFloat(custom.replace(/,/g, "")) || 0) : baseMode === "cashIn" ? m.cashIn : Math.max(0, m.usable);
-  const taxPile = baseMode === "cashIn" ? m.reserve : 0; // ฐานเงินเข้า: กันภาษีก่อนเป็นกองแรกอัตโนมัติ
+  const taxPile = baseMode === "cashIn" ? m.reserve : 0;
+
+  const spent = useMemo(() => {
+    const by: Record<string, { count: number; amount: number }> = {};
+    let none = { count: 0, amount: 0 };
+    for (const t of txs) {
+      if (t.kind !== "expense" || !t.date.startsWith(month)) continue;
+      const id = pileOf(t, piles);
+      if (!id) {
+        none = { count: none.count + 1, amount: none.amount + t.amount };
+        continue;
+      }
+      const cur = by[id] ?? { count: 0, amount: 0 };
+      by[id] = { count: cur.count + 1, amount: cur.amount + t.amount };
+    }
+    return { by, none };
+  }, [txs, piles, month]);
 
   const rows = piles.map((p, i) => ({
     ...p,
@@ -336,18 +324,19 @@ export default function PilesPage() {
             {over && <p className="text-xs text-destructive">ผลรวมทุกกองมากกว่าเงินก้อนที่เลือก ลองลดจำนวนหรือเปอร์เซ็นต์ของบางกอง</p>}
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
           {taxPile > 0 && (
             <div className="overflow-hidden rounded-2xl border bg-card shadow-sm" data-testid="pile-card">
-              <div className="relative flex h-24 items-center justify-center" style={{ backgroundColor: `${COLORS[0]}1f` }}>
-                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/90 text-primary shadow-sm">
+              <div className="relative flex h-20 items-center justify-center sm:h-24" style={{ backgroundColor: `${COLORS[0]}1f` }}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/90 sm:h-14 sm:w-14 text-primary shadow-sm">
                   <ShieldCheck className="h-7 w-7" aria-hidden />
                 </span>
-                <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold">กันอัตโนมัติ</span>
+                <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs">กันอัตโนมัติ</span>
               </div>
-              <div className="space-y-1 p-4">
+              <div className="space-y-1 p-3 sm:p-4">
                 <h3 className="text-base font-bold">ภาษี</h3>
                 <p className="text-xs text-muted-foreground">กันไว้ให้ก่อนจากเงินเข้าเดือนนี้</p>
-                <p className="pt-1 text-2xl font-bold text-primary">{num(taxPile)} <span className="text-sm font-semibold">บาท</span></p>
+                <p className="pt-1 text-xl font-bold text-primary sm:text-2xl">{num(taxPile)} <span className="text-sm font-semibold">บาท</span></p>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div className="h-full rounded-full" style={{ width: `${Math.min(100, (taxPile / denom) * 100)}%`, backgroundColor: COLORS[0] }} />
                 </div>
@@ -359,15 +348,15 @@ export default function PilesPage() {
             const Icon = pileIcon(r.name);
             return (
               <div key={r.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm" data-testid="pile-card">
-                <div className="relative flex h-24 items-center justify-center" style={{ backgroundColor: `${r.color}1f` }}>
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/90 shadow-sm" style={{ color: r.color }}>
+                <div className="relative flex h-20 items-center justify-center sm:h-24" style={{ backgroundColor: `${r.color}1f` }}>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/90 sm:h-14 sm:w-14 shadow-sm" style={{ color: r.color }}>
                     <Icon className="h-7 w-7" aria-hidden />
                   </span>
-                  <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold">
-                    {r.mode === "percent" ? `${r.value || 0}%` : "จำนวนเงิน"}
+                  <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs">
+                    {spent.by[r.id]?.count ?? 0} รายการ
                   </span>
                 </div>
-                <div className="space-y-2 p-4">
+                <div className="space-y-2 p-3 sm:p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h3 className="break-words text-base font-bold">{r.name}</h3>
@@ -377,8 +366,13 @@ export default function PilesPage() {
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
-                  <p className="text-2xl font-bold text-primary">{num(r.amount)} <span className="text-sm font-semibold">บาท</span></p>
-                  <div className="flex gap-2">
+                  <p className="text-xl font-bold text-primary sm:text-2xl">{num(r.amount)} <span className="text-sm font-semibold">บาท</span></p>
+                  <p className="text-xs text-muted-foreground" data-testid="pile-spent">
+                    {(spent.by[r.id]?.amount ?? 0) > 0
+                      ? `ใช้ไปแล้ว ${num(spent.by[r.id].amount)} บาทเดือนนี้ · ${spent.by[r.id].amount > r.amount ? "เกิน" : "เหลือ"} ${num(Math.abs(r.amount - spent.by[r.id].amount))} บาท`
+                      : "ยังไม่มีรายจ่ายในกองนี้เดือนนี้"}
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
                       inputMode="decimal"
                       className="h-11 rounded-xl"
@@ -387,67 +381,41 @@ export default function PilesPage() {
                       placeholder="0"
                       onChange={(e) => upd(r.id, { value: Math.max(0, parseFloat(e.target.value.replace(/,/g, "")) || 0) })}
                     />
-                    <Select className="h-11 w-28 shrink-0 rounded-xl" value={r.mode} onChange={(e) => upd(r.id, { mode: e.target.value as Pile["mode"] })} aria-label={`หน่วยของกอง ${r.name}`}>
+                    <Select className="h-11 w-full shrink-0 rounded-xl sm:w-28" value={r.mode} onChange={(e) => upd(r.id, { mode: e.target.value as Pile["mode"] })} aria-label={`หน่วยของกอง ${r.name}`}>
                       <option value="percent">%</option>
                       <option value="amount">บาท</option>
                     </Select>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full" style={{ width: `${Math.min(100, (r.amount / denom) * 100)}%`, backgroundColor: r.color }} />
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${r.amount > 0 ? Math.min(100, ((spent.by[r.id]?.amount ?? 0) / r.amount) * 100) : 0}%`,
+                        backgroundColor: (spent.by[r.id]?.amount ?? 0) > r.amount ? "#dc2626" : r.color,
+                      }}
+                    />
                   </div>
+                  <Link href={`/transactions?pile=${encodeURIComponent(r.id)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-primary sm:text-sm">
+                    ดูรายการในกองนี้ <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
                 </div>
               </div>
             );
           })}
+          </div>
+
+          {spent.none.count > 0 && (
+            <Link
+              href="/transactions?pile=none"
+              data-testid="pile-unassigned"
+              className="flex items-center justify-between rounded-2xl border border-dashed bg-card px-4 py-3 text-sm"
+            >
+              <span className="text-muted-foreground">รายจ่ายที่ยังไม่อยู่ในกองใด · {spent.none.count} รายการ</span>
+              <span className="flex items-center gap-1 font-semibold">{num(spent.none.amount)} บาท <ArrowRight className="h-4 w-4" aria-hidden /></span>
+            </Link>
+          )}
         </section>
       )}
-
-      <section className="space-y-3 pt-2">
-        <div className="space-y-1">
-          <p className="text-xs font-semibold text-primary">ภาพรวมรายจ่าย</p>
-          <h2 className="text-2xl font-bold tracking-tight">ค่าใช้จ่ายของฉัน</h2>
-          <p className="text-sm text-muted-foreground">แตะการ์ดเพื่อดูรายการย่อยในแต่ละหมวดหมู่ (ยอดของเดือนนี้)</p>
-          <Link href="/transactions" className="inline-flex items-center gap-1 pt-1 text-sm font-semibold text-primary">
-            ดูรายการทั้งหมด <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
-        </div>
-
-        {cats.map((c) => {
-          const info = CAT[c.name] ?? { icon: Receipt, desc: "", tint: "bg-muted" };
-          const Icon = info.icon;
-          return (
-            <Link
-              key={c.name}
-              href={`/transactions?category=${encodeURIComponent(c.name)}`}
-              data-testid="cat-card"
-              className="block overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow hover:shadow-md"
-            >
-              <div className={cn("relative flex h-28 items-center justify-center", info.tint)}>
-                <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/90 text-primary shadow-sm">
-                  <Icon className="h-8 w-8" aria-hidden />
-                </span>
-                <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold">{c.count} รายการ</span>
-              </div>
-              <div className="space-y-1 p-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold">{c.name}</h3>
-                  <ArrowUpRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-                </div>
-                <p className="text-xs text-muted-foreground">{info.desc}</p>
-                <p className="pt-1 text-2xl font-bold text-primary">
-                  {num(c.amount)} <span className="text-sm font-semibold">บาท</span>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {c.amount > 0 ? `คิดเป็น ${Math.round(c.share)}% ของรายจ่ายเดือนนี้` : "ยังไม่มีรายจ่ายในหมวดนี้เดือนนี้"}
-                </p>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, c.share)}%` }} />
-                </div>
-              </div>
-            </Link>
-          );
-        })}
-      </section>
 
       <p className="px-2 pb-2 text-center text-xs text-muted-foreground">เป็นแค่ตัวช่วยวางแผน ยอดในแอปไม่ได้เชื่อมกับบัญชีธนาคาร ต้องโอนแยกเองถ้าต้องการแยกเงินจริง</p>
     </div>
