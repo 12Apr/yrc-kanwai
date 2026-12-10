@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BouncingDots } from "@/components/ui/bouncing-dots";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ export default function Onboarding() {
   const [p, setP] = useState<Profile>({ ...DEFAULT_PROFILE, sources: [] });
   const [monthly, setMonthly] = useState("");
   const [withheldPct, setWithheldPct] = useState("0");
+  const [busy, setBusy] = useState(false);
 
   const set = (x: Partial<Profile>) => setP({ ...p, ...x });
   const numField = (v: string) => Math.max(0, parseInt(v || "0", 10) || 0);
@@ -65,8 +67,14 @@ export default function Onboarding() {
   }, [monthly, withheldPct, p]);
 
   async function finish() {
-    await saveProfile({ ...p, onboarded: true, monthlyIncomeEstimate: numField(monthly) });
-    router.replace("/");
+    if (busy) return;
+    setBusy(true);
+    try {
+      await saveProfile({ ...p, onboarded: true, monthlyIncomeEstimate: numField(monthly) });
+      router.replace("/");
+    } catch {
+      setBusy(false);
+    }
   }
 
   return (
@@ -191,7 +199,9 @@ export default function Onboarding() {
           {step < TOTAL ? (
             <Button onClick={() => setStep(step + 1)} disabled={step === 1 && p.sources.length === 0}>ถัดไป</Button>
           ) : (
-            <Button onClick={finish}>เริ่มใช้งาน</Button>
+            <Button onClick={finish} disabled={busy}>
+              {busy ? <><BouncingDots className="text-primary-foreground" label="กำลังเริ่ม" /> กำลังเริ่ม</> : "เริ่มใช้งาน"}
+            </Button>
           )}
         </div>
       </Card>

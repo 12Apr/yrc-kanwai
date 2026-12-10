@@ -60,7 +60,7 @@ export function FilingCreate({
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm" data-testid="filing-create">
+    <section className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm" data-testid="filing-create" data-tour="filing-create">
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
           <FilePlus2 className="h-5 w-5" aria-hidden />

@@ -1,18 +1,21 @@
 "use client";
 
 import { BouncingDots, PageLoading } from "@/components/ui/bouncing-dots";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ClipboardCheck, Home, ListChecks, LogOut, Wallet } from "lucide-react";
+import { BarChart3, ClipboardCheck, CircleHelp, Home, ListChecks, LogOut, UserRound, Wallet } from "lucide-react";
 import { useData } from "@/lib/data-context";
 import { cn } from "@/lib/utils";
 import { ChatWidget } from "@/components/chat-widget";
+import { Tour, restartTour } from "@/components/tour";
 
 const NAV = [
   { href: "/", label: "หน้าแรก", icon: Home },
   { href: "/piles", label: "วางแผนการเงิน", icon: Wallet },
   { href: "/transactions", label: "รายการ", icon: ListChecks },
   { href: "/filings", label: "เตรียมยื่น", icon: ClipboardCheck },
+  { href: "/profile", label: "ข้อมูลผู้ใช้", icon: UserRound },
 ];
 
 const TITLES: Record<string, string> = {
@@ -21,7 +24,40 @@ const TITLES: Record<string, string> = {
   "/transactions": "รายการ",
   "/filings": "เตรียมยื่น",
   "/checklist": "เตรียมยื่น",
+  "/profile": "ข้อมูลผู้ใช้",
 };
+
+function Busy() {
+  const { saving, blocking } = useData();
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (!saving) {
+      setShow(false);
+      return;
+    }
+    const t = setTimeout(() => setShow(true), 250);
+    return () => clearTimeout(t);
+  }, [saving]);
+
+  return (
+    <>
+      {show && (
+        <>
+          <div className="fixed inset-x-0 top-0 z-[90] h-1 animate-pulse bg-primary" data-testid="saving-bar" aria-hidden />
+          <div className="fixed left-1/2 top-3 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-lg" role="status" data-testid="saving-pill">
+            <BouncingDots className="[&>span]:h-1.5 [&>span]:w-1.5" label="กำลังบันทึก" /> กำลังบันทึก
+          </div>
+        </>
+      )}
+      {blocking && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-background/80 backdrop-blur-sm" role="alert" data-testid="blocking-overlay">
+          <PageLoading text={blocking} />
+        </div>
+      )}
+    </>
+  );
+}
 
 function Brand() {
   return (
@@ -52,6 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="mx-auto min-h-screen max-w-3xl px-4 pb-24 pt-4">
         {ready ? children : <PageLoading />}
+        {ready && <Busy />}
       </div>
     );
   }
@@ -63,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Brand />
         </div>
         <p className="px-5 pb-2 text-xs font-semibold text-muted-foreground">เมนูจัดการเงิน</p>
-        <nav className="flex-1 space-y-1 px-3">
+        <nav className="flex-1 space-y-1 px-3" data-tour="nav">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
@@ -81,6 +118,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="border-t p-3">
+          <button onClick={restartTour} data-testid="tour-restart" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground">
+            <CircleHelp className="h-5 w-5" aria-hidden /> ดูทัวร์แนะนำ
+          </button>
           <button onClick={signOut} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground">
             <LogOut className="h-5 w-5" aria-hidden /> ออกจากระบบ
           </button>
@@ -96,9 +136,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="mx-auto max-w-3xl px-4 pb-24 pt-4 md:max-w-6xl md:px-8 md:pb-10 md:pt-6">
         <header className="mb-4 flex items-center justify-between md:hidden">
           <Brand />
-          <button onClick={signOut} aria-label="ออกจากระบบ" className="text-muted-foreground hover:text-foreground">
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={restartTour} aria-label="ดูทัวร์แนะนำ" className="text-muted-foreground hover:text-foreground">
+              <CircleHelp className="h-4 w-4" />
+            </button>
+            <button onClick={signOut} aria-label="ออกจากระบบ" className="text-muted-foreground hover:text-foreground">
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         {ready ? (
@@ -108,9 +153,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </div>
 
+      {ready && <Busy />}
       {ready && <ChatWidget />}
+      {ready && <Tour />}
 
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t bg-card/95 backdrop-blur md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t bg-card/95 backdrop-blur md:hidden" data-tour="nav">
         <ul className="mx-auto flex max-w-3xl">
           {NAV.map(({ href, label, icon: Icon }) => (
             <li key={href} className="flex-1">

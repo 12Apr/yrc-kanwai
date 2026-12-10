@@ -89,7 +89,7 @@ export default function PilesPage() {
       saveProfile({ ...profile, piles, pileBase: baseMode, pileCustomBase: parseFloat(custom) || 0, monthlyIncomeEstimate: parseFloat(income.replace(/,/g, "")) || 0 });
     }, 500);
     return () => clearTimeout(t);
-  }, [piles, baseMode, custom, income]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [piles, baseMode, custom, income]);
 
   const base = baseMode === "custom" ? Math.max(0, parseFloat(custom.replace(/,/g, "")) || 0) : baseMode === "cashIn" ? m.cashIn : Math.max(0, m.usable);
   const taxPile = baseMode === "cashIn" ? m.reserve : 0;
@@ -208,7 +208,7 @@ export default function PilesPage() {
         )}
       </section>
 
-      <section className="rounded-2xl border bg-card p-4 shadow-sm">
+      <section data-tour="pile-ai" className="rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-start gap-3">
           <IconTile icon={Sparkles} />
           <div>
@@ -257,7 +257,7 @@ export default function PilesPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border bg-card shadow-sm">
+      <section data-tour="pile-manual" className="rounded-2xl border bg-card shadow-sm">
         <button
           type="button"
           onClick={() => setCreateOpen((v) => !v)}
@@ -311,7 +311,7 @@ export default function PilesPage() {
       </section>
 
       {hasPiles && (
-        <section className="space-y-3" data-testid="pile-cards">
+        <section className="space-y-3" data-testid="pile-cards" data-tour="pile-cards">
           <div className="space-y-1">
             <h2 className="text-2xl font-bold tracking-tight">กองเงินของฉัน</h2>
             <p className="text-sm">

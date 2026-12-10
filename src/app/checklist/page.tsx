@@ -99,7 +99,7 @@ export default function ChecklistPage() {
         <p className="text-sm text-muted-foreground">ติ๊ก Checklist ให้ครบ แล้วสร้างแบบยื่นภาษีได้ที่ท้ายหน้า</p>
       </div>
 
-      <Card className="rounded-2xl" data-testid="prep-progress">
+      <Card className="rounded-2xl" data-testid="prep-progress" data-tour="prep-progress">
         <CardContent className="space-y-2 p-4">
           <div className="flex items-center justify-between text-sm">
             <span className="font-semibold">{left === 0 ? "Checklist ครบแล้ว" : `เหลืออีก ${left} ข้อ`}</span>
@@ -110,12 +110,12 @@ export default function ChecklistPage() {
         </CardContent>
       </Card>
 
-      <ChecklistBox testId="prep-checklist" title="เลือกแบบและเตรียมระบบ" hint="แบบที่ใช้ บัญชี e-Filing และการตั้งค่าก่อนยื่น" icon={ListChecks} sections={prepSections} checked={checked} onToggle={toggle} />
+      <div data-tour="prep-box"><ChecklistBox testId="prep-checklist" title="เลือกแบบและเตรียมระบบ" hint="แบบที่ใช้ บัญชี e-Filing และการตั้งค่าก่อนยื่น" icon={ListChecks} sections={prepSections} checked={checked} onToggle={toggle} /></div>
 
       <FilingPlanner
         after={(ctx) => (
           <>
-            <ChecklistBox testId="doc-checklist" title="Checklist เอกสารสำคัญ" hint="ข้อที่เขียนว่า (ถ้ามี) ไม่นับรวมในการตรวจความครบ" icon={FileText} sections={docSections} checked={checked} onToggle={toggle} />
+            <div data-tour="doc-box"><ChecklistBox testId="doc-checklist" title="Checklist เอกสารสำคัญ" hint="ข้อที่เขียนว่า (ถ้ามี) ไม่นับรวมในการตรวจความครบ" icon={FileText} sections={docSections} checked={checked} onToggle={toggle} /></div>
             <ChecklistBox testId="before-checklist" title="ก่อนกดยื่น" hint="ตรวจให้ครบก่อนยื่นจริง" icon={Rocket} sections={beforeSections} checked={checked} onToggle={toggle} />
 
             <div className="flex gap-2 rounded-xl bg-warm-soft p-3 text-xs text-warm">

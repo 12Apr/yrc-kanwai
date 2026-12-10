@@ -70,7 +70,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
         salaryMonthly: String(Math.round(y.salary / salaryMonths)),
         salaryChanges: "[]",
         salaryBonus: "",
-        freelance: String(Math.round(y.freelance + y.unknown)),
+        freelance: v.freelance ?? "",
         selling: String(Math.round(y.selling)),
         interest: String(Math.round(y.interest)),
         rent: String(Math.round(y.rent)),
@@ -181,7 +181,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
   if (!form) {
     return (
       <div className="space-y-4">
-      <Card className="rounded-2xl border-primary/30">
+      <Card className="rounded-2xl border-primary/30" data-tour="form-pick">
         <CardHeader className="p-4 pb-2">
           <CardTitle className="text-base">เลือกแบบที่จะยื่น</CardTitle>
           <CardDescription>เลือกแล้วแอปจะแสดงเฉพาะช่องที่ต้องกรอกในแบบนั้น และคำนวณภาษีให้</CardDescription>
@@ -212,7 +212,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
             <CardTitle className="text-base">วางแผนยื่นแบบ ภ.ง.ด. {form}</CardTitle>
             <CardDescription>ปีภาษี {profile.taxYear} · กรอกตัวเลขทั้งปี แอปคำนวณให้ทันที</CardDescription>
           </div>
-          <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+          <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2" data-tour="plan-switch">
             {(["91", "90"] as const).map((f) => (
               <button
                 key={f}
@@ -233,7 +233,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
           )}
           <p className="text-[11px] text-muted-foreground">"ดึงจากที่จดไว้" ใช้ยอดที่จดถึงตอนนี้ ถ้ายังไม่ครบปีให้แก้เป็นยอดทั้งปีที่คาด</p>
         </CardHeader>
-        <CardContent className="space-y-3 p-4 pt-0">
+        <CardContent className="space-y-3 p-4 pt-0" data-tour="plan-income">
           <div>
             <p className="mb-2 text-xs font-semibold text-muted-foreground">{only91 ? "เงินได้ทั้งปี (บาท)" : "คุณทำอาชีพ/มีรายได้จากอะไร"}</p>
             {!only91 && (
@@ -335,7 +335,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl">
+      <Card className="rounded-2xl" data-tour="plan-ded">
         <button
           type="button"
           onClick={() => setDedOpen((o) => !o)}
@@ -480,7 +480,7 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
         )}
       </Card>
 
-      <Card className="rounded-2xl">
+      <Card className="rounded-2xl" data-tour="plan-result">
         <CardHeader className="space-y-1 p-4 pb-2">
           <CardTitle className="text-base">สรุปยอดเงินทั้งหมด</CardTitle>
           <CardDescription>{refund > 0 ? "คาดว่าจะได้คืนภาษี" : "คาดว่าต้องจ่ายเพิ่มตอนยื่น"}</CardDescription>

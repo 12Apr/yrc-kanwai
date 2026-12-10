@@ -19,6 +19,8 @@ type Ctx = {
   resetAll: () => Promise<void>;
   signOut: () => Promise<void>;
   reload: () => Promise<Profile | null>;
+  saving: boolean;
+  blocking: string | null;
 };
 
 const DataCtx = createContext<Ctx | null>(null);
@@ -35,6 +37,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
+  const [pending, setPending] = useState(0);
+  const [blocking, setBlocking] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<Profile | null> => {
     const s = (storeRef.current ??= createStore());
@@ -44,7 +48,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (path !== "/login") router.replace("/login");
       return null;
     }
-    let [t, p] = await Promise.all([s.list(), s.getProfile()]);
+    let t: Tx[];
+    let p: Profile;
+    try {
+      [t, p] = await Promise.all([s.list(), s.getProfile()]);
+    } catch (e) {
+      if (e instanceof Error && e.message === "not signed in") {
+        setReady(true);
+        if (path !== "/login") router.replace("/login");
+        return null;
+      }
+      throw e;
+    }
     const legacy = readLegacy();
     if (legacy) {
       if (!t.length && !p.onboarded) {
@@ -70,6 +85,29 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const store = () => (storeRef.current ??= createStore());
+  const guard = async (fn: () => Promise<void>) => {
+    setPending((n) => n + 1);
+    try {
+      await fn();
+    } catch (e) {
+      if (e instanceof Error && e.message === "not signed in") {
+        setTxs([]);
+        router.replace("/login");
+        return;
+      }
+      throw e;
+    } finally {
+      setPending((n) => n - 1);
+    }
+  };
+  const blockWith = async (label: string, fn: () => Promise<void>) => {
+    setBlocking(label);
+    try {
+      await fn();
+    } finally {
+      setBlocking(null);
+    }
+  };
   const sortDesc = (a: Tx[]) => a.sort((x, y) => (x.date < y.date ? 1 : -1));
 
   const value = useMemo<Ctx>(
@@ -77,46 +115,55 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       ready,
       txs,
       profile,
-      async addTx(t) {
-        const x = await store().add(t);
-        setTxs((p) => sortDesc([x, ...p]));
-      },
-      async updateTx(id, patch) {
-        await store().update(id, patch);
-        setTxs((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-      },
-      async removeTx(id) {
-        await store().remove(id);
-        setTxs((p) => p.filter((x) => x.id !== id));
-      },
-      async saveProfile(p) {
-        await store().saveProfile(p);
-        setProfile(p);
-      },
-      async loadDemo() {
-        const { profile: sp, txs: st } = seedData();
-        await store().clear();
-        await store().addMany(st);
-        await store().saveProfile(sp);
-        setTxs(sortDesc(await store().list()));
-        setProfile(sp);
-      },
-      async resetAll() {
-        await store().clear();
-        setTxs([]);
-        setProfile(DEFAULT_PROFILE);
-        router.replace("/onboarding");
-      },
-      async signOut() {
-        if (hasSupabase) await getSupabase().auth.signOut();
-        setTxs([]);
-        setProfile(DEFAULT_PROFILE);
-        router.replace("/login");
-      },
+      addTx: (t) =>
+        guard(async () => {
+          const x = await store().add(t);
+          setTxs((p) => sortDesc([x, ...p]));
+        }),
+      updateTx: (id, patch) =>
+        guard(async () => {
+          await store().update(id, patch);
+          setTxs((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+        }),
+      removeTx: (id) =>
+        guard(async () => {
+          await store().remove(id);
+          setTxs((p) => p.filter((x) => x.id !== id));
+        }),
+      saveProfile: (p) =>
+        guard(async () => {
+          await store().saveProfile(p);
+          setProfile(p);
+        }),
+      loadDemo: () =>
+        blockWith("กำลังโหลดข้อมูลตัวอย่าง", async () => {
+          const { profile: sp, txs: st } = seedData();
+          await store().clear();
+          await store().addMany(st);
+          await store().saveProfile(sp);
+          setTxs(sortDesc(await store().list()));
+          setProfile(sp);
+        }),
+      resetAll: () =>
+        blockWith("กำลังลบข้อมูลทั้งหมด", async () => {
+          await store().clear();
+          setTxs([]);
+          setProfile(DEFAULT_PROFILE);
+          router.replace("/onboarding");
+        }),
+      signOut: () =>
+        blockWith("กำลังออกจากระบบ", async () => {
+          if (hasSupabase) await getSupabase().auth.signOut();
+          setTxs([]);
+          setProfile(DEFAULT_PROFILE);
+          router.replace("/login");
+        }),
       reload: () => loadRef.current(),
+      saving: pending > 0,
+      blocking,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, txs, profile],
+    [ready, txs, profile, pending, blocking],
   );
 
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;

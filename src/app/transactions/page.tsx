@@ -42,12 +42,12 @@ function List() {
             </Link>
           )}
         </div>
-        <Button size="sm" variant={only ? "default" : "outline"} onClick={() => setOnly(!only)}>
+        <Button size="sm" variant={only ? "default" : "outline"} onClick={() => setOnly(!only)} data-tour="tx-filter">
           {only ? "แสดงทั้งหมด" : `รอยืนยัน (${unknown})`}
         </Button>
       </div>
 
-      <Card>
+      <Card data-tour="tx-list">
         <CardContent className="p-0">
           <ul className="divide-y text-sm">
             {list.map((t) => (

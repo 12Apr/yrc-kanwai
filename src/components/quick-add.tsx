@@ -131,6 +131,7 @@ export function QuickAdd() {
   const [mode, setMode] = useState<"ai" | "manual">("ai");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [manual, setManual] = useState<Draft>(emptyDraft());
   const [savedCount, setSavedCount] = useState(0);
@@ -161,8 +162,11 @@ export function QuickAdd() {
     mode === "manual" ? setManual(d) : setEntries((es) => es.map((e, i) => (i === idx ? { ...e, draft: d } : e)));
 
   async function save() {
+    if (saving) return;
     const valid = list.filter((e) => parseFloat(e.draft.amount.replace(/,/g, "")) > 0);
     if (!valid.length) return;
+    setSaving(true);
+    try {
     const learned = { ...(profile.learned ?? {}) };
     let learnedChanged = false;
     for (const { draft, parsed } of valid) {
@@ -189,6 +193,9 @@ export function QuickAdd() {
     setManual(emptyDraft());
     setSavedCount(valid.length);
     setTimeout(() => setSavedCount(0), 2500);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const allHaveAmount = list.every((e) => parseFloat(e.draft.amount.replace(/,/g, "")) > 0);
@@ -290,8 +297,8 @@ export function QuickAdd() {
                 </div>
               );
             })}
-            <Button className="w-full" onClick={save} disabled={!allHaveAmount}>
-              {multi ? `บันทึกทั้งหมด ${list.length} รายการ` : "บันทึกรายการ"}
+            <Button className="w-full" onClick={save} disabled={!allHaveAmount || saving}>
+              {saving ? <><BouncingDots className="text-primary-foreground" label="กำลังบันทึก" /> กำลังบันทึก</> : multi ? `บันทึกทั้งหมด ${list.length} รายการ` : "บันทึกรายการ"}
             </Button>
           </div>
         )}

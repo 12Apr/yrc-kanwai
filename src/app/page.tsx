@@ -77,7 +77,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
       <div className="min-w-0 space-y-4 lg:col-span-2">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#12755a] via-[#0e5a45] to-[#0a3f31] p-5 text-white shadow-lg">
+      <section data-tour="usable" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#12755a] via-[#0e5a45] to-[#0a3f31] p-5 text-white shadow-lg">
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full border border-white/10" aria-hidden />
         <div className="pointer-events-none absolute -right-2 top-2 h-32 w-32 rounded-full border border-white/10" aria-hidden />
         <Wallet className="pointer-events-none absolute right-4 top-16 h-16 w-16 text-white/15" aria-hidden />
@@ -95,8 +95,8 @@ export default function Dashboard() {
 
         <dl className="relative mt-5 grid grid-cols-3 divide-x divide-white/10 rounded-2xl bg-black/20 py-3 text-sm">
           <Stat label="เงินเข้าจริง" value={`+${num(m.cashIn)}`} tone="text-emerald-200" />
-          <Stat label="รายจ่าย" value={`−${num(m.expense)}`} />
-          <Stat label="สำรองภาษี" value={`−${num(m.reserve)}`} tone="text-amber-200" />
+          <Stat label="รายจ่าย" value={`${m.expense > 0 ? "−" : ""}${num(m.expense)}`} />
+          <Stat label="สำรองภาษี" value={`${m.reserve > 0 ? "−" : ""}${num(m.reserve)}`} tone="text-amber-200" />
         </dl>
         {m.nonTaxableIn > 0 && (
           <p className="relative mt-2 text-xs text-white/70">
@@ -114,7 +114,9 @@ export default function Dashboard() {
         />
       )}
 
-      <QuickAdd />
+      <div data-tour="quick-add">
+        <QuickAdd />
+      </div>
       </div>
 
       <div className="min-w-0 space-y-4">
@@ -141,7 +143,7 @@ export default function Dashboard() {
           </div>
           <div className="rounded-xl bg-muted px-3 py-2.5">
             <dt className="text-xs text-muted-foreground">จ่ายไป</dt>
-            <dd className="mt-0.5 text-lg font-bold tabular-nums">−{num(week.expense)}</dd>
+            <dd className="mt-0.5 text-lg font-bold tabular-nums">{week.expense > 0 ? "−" : ""}{num(week.expense)}</dd>
           </div>
         </dl>
         <p className="mt-2 text-xs text-muted-foreground">
@@ -149,7 +151,7 @@ export default function Dashboard() {
         </p>
       </section>
 
-      <section className="rounded-2xl border bg-card p-4 shadow-sm">
+      <section data-tour="tax" className="rounded-2xl border bg-card p-4 shadow-sm">
         <div className="flex items-center gap-3">
           <IconTile icon={FileText} />
           <div>

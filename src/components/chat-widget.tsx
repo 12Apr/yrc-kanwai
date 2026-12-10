@@ -188,6 +188,7 @@ export function ChatWidget() {
         onClick={() => setOpen(true)}
         aria-label="เปิดแชตที่ปรึกษาการเงินและภาษี"
         data-testid="chat-fab"
+        data-tour="chat"
         className="fixed bottom-20 right-4 z-50 md:bottom-6 flex h-14 w-14 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg hover:bg-orange-600 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <MessageCircle className="h-6 w-6" />
