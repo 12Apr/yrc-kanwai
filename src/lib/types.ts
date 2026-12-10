@@ -49,6 +49,7 @@ export type Tx = {
   incomeType?: IncomeType;
   note?: string;
   withheld?: number;
+  pile?: string;
 };
 
 export type Pile = { id: string; name: string; mode: "amount" | "percent"; value: number; note?: string };
