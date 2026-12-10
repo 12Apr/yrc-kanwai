@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb, hasDb } from "@/db";
 import { getFiling, type DB } from "@/db/repo";
 import { getUserId } from "@/lib/api-auth";
-import { CALC_REDIRECT, NO_AI_NOTE, asksToCalculate, faqAnswer, looksLikeCalculation, sanitizeMessages } from "@/lib/chat-guard";
+import { CALC_REDIRECT, LOG_REDIRECT, NO_AI_NOTE, asksToCalculate, claimsRecorded, faqAnswer, looksLikeCalculation, sanitizeMessages } from "@/lib/chat-guard";
 import { INCOME_KEYS, INCOME_LABEL, auditSnapshot, snapshotNumbers, type FilingSnapshot } from "@/lib/filing-snapshot";
 
 const SYSTEM = `คุณคือ "น้องกัน" ที่ปรึกษาด้านการเงินส่วนบุคคลและการยื่นภาษีเงินได้บุคคลธรรมดาของไทย สำหรับฟรีแลนซ์ ผู้ขายของออนไลน์ และผู้มีรายได้หลายทาง ตอบเป็นภาษาไทย กระชับ เป็นกันเอง ใช้ได้กับมือถือ (ไม่เกิน ~8 บรรทัด ถ้าไม่จำเป็น) ใช้รายการสั้น ๆ เมื่อช่วยให้อ่านง่าย
@@ -17,7 +17,8 @@ const SYSTEM = `คุณคือ "น้องกัน" ที่ปรึก
 5) ไม่ขอและไม่ให้ผู้ใช้พิมพ์เลขบัตรประชาชน เลขบัญชี รหัสผ่าน ถ้าผู้ใช้พิมพ์มา ให้เตือนให้ลบ
 6) ถ้าคำถามไม่เกี่ยวกับการเงิน/ภาษี ให้ปฏิเสธสุภาพและชวนกลับมาเรื่องการเงิน
 7) เมื่อเหมาะสม ชี้ฟีเจอร์ในแอป: หน้าแรก (เงินที่ใช้ได้จริง), วางแผนการเงิน, รายการ (จดภาษาคน), เตรียมยื่น (ตัวช่วย ภ.ง.ด.90/91, Checklist เอกสาร)
-8) ถามกลับ 1 คำถามได้ถ้าข้อมูลไม่พอที่จะตอบให้ตรงประเด็น`;
+8) ถามกลับ 1 คำถามได้ถ้าข้อมูลไม่พอที่จะตอบให้ตรงประเด็น
+9) แชตนี้ไม่มีความสามารถบันทึกหรือแก้ไขรายการใด ๆ ห้ามพูดว่าบันทึกแล้ว จดให้แล้ว หรือเพิ่มรายการให้แล้ว ถ้าผู้ใช้พิมพ์รายการรายรับรายจ่ายมา ให้บอกว่าแชตนี้จดรายการไม่ได้ และให้ไปจดที่ช่อง "จดรายการ" หน้าแรกหรือหน้ารายการ`;
 
 async function ask(messages: { role: string; content: string }[], system: string = SYSTEM): Promise<string | null> {
   const gemini = process.env.GEMINI_API_KEY;
@@ -128,6 +129,7 @@ export async function POST(req: Request) {
       const f = faqAnswer(last);
       return NextResponse.json({ reply: f ?? "ตอนนี้ AI ตอบไม่ได้ชั่วคราว ลองใหม่อีกครั้งนะครับ", source: "faq" });
     }
+    if (claimsRecorded(out)) return NextResponse.json({ reply: LOG_REDIRECT, source: "guard" });
     if (looksLikeCalculation(out, review ? snapshotNumbers(review.snap) : undefined)) return NextResponse.json({ reply: CALC_REDIRECT, source: "guard" });
     return NextResponse.json({ reply: out.trim(), source: "ai" });
   } catch (e) {

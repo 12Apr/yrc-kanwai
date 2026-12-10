@@ -29,3 +29,16 @@ describe("chat guard: ไม่คำนวณภาษี", () => {
     expect(faqAnswer("อากาศวันนี้")).toBeNull();
   });
 });
+
+import { claimsRecorded } from "@/lib/chat-guard";
+
+describe("claimsRecorded", () => {
+  it("detects false recording claims", () => {
+    expect(claimsRecorded('บันทึก "ค่ากาแฟ 300 บาท" เรียบร้อยค่ะ')).toBe(true);
+    expect(claimsRecorded("จดให้แล้วนะคะ")).toBe(true);
+  });
+  it("passes normal advice", () => {
+    expect(claimsRecorded("ควรกันเงินภาษีไว้ทุกเดือนครับ")).toBe(false);
+    expect(claimsRecorded("แชตนี้จดรายการให้ไม่ได้ครับ")).toBe(false);
+  });
+});
