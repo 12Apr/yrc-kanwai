@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { useData } from "@/lib/data-context";
+import { pileOf } from "@/lib/pile-match";
 import { INCOME_TYPES, INCOME_TYPE_INFO, type IncomeType } from "@/lib/types";
 import { num, thDate } from "@/lib/utils";
 
@@ -18,7 +19,15 @@ function List() {
   const [wipeOpen, setWipeOpen] = useState(false);
   const [only, setOnly] = useState(sp.get("filter") === "unknown");
   const cat = sp.get("category");
-  const base = cat ? txs.filter((t) => t.category === cat) : txs;
+  const pileParam = sp.get("pile");
+  const { profile } = useData();
+  const piles = profile.piles ?? [];
+  const pileName = pileParam === "none" ? "ยังไม่อยู่ในกองใด" : piles.find((p) => p.id === pileParam)?.name;
+  const base = cat
+    ? txs.filter((t) => t.category === cat)
+    : pileParam
+      ? txs.filter((t) => t.kind === "expense" && (pileParam === "none" ? !pileOf(t, piles) : pileOf(t, piles) === pileParam))
+      : txs;
   const list = only ? base.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown") : base;
   const unknown = txs.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "unknown").length;
 
@@ -26,10 +35,10 @@ function List() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold">{cat ? `หมวด ${cat}` : "รายการทั้งหมด"}</h1>
-          {cat && (
+          <h1 className="text-xl font-bold">{cat ? `หมวด ${cat}` : pileName ? `กอง ${pileName}` : "รายการทั้งหมด"}</h1>
+          {(cat || pileName) && (
             <Link href="/transactions" className="text-xs font-semibold text-primary">
-              แสดงทุกหมวด
+              แสดงทั้งหมด
             </Link>
           )}
         </div>

@@ -34,6 +34,11 @@ export function sanitizeTx(raw: unknown, partial = false): Partial<TxInput> | nu
     if (n === undefined) return null;
     o.note = n;
   }
+  if (r.pile !== undefined && r.pile !== null) {
+    const p = str(r.pile, 60);
+    if (p === undefined) return null;
+    if (p) o.pile = p;
+  }
   if (r.withheld !== undefined && r.withheld !== null) {
     if (!isNum(r.withheld)) return null;
     o.withheld = r.withheld;

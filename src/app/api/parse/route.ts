@@ -1,23 +1,39 @@
 import { NextResponse } from "next/server";
 import { parseMany, sanitizeAi, type Parsed } from "@/lib/parse";
-import { EXPENSE_CATEGORIES, INCOME_TYPES } from "@/lib/types";
+import { matchPile } from "@/lib/pile-match";
+import { EXPENSE_CATEGORIES, INCOME_TYPES, type Pile } from "@/lib/types";
 
 export async function POST(req: Request) {
-  const { text } = (await req.json().catch(() => ({}))) as { text?: string };
+  const body = (await req.json().catch(() => ({}))) as { text?: string; piles?: unknown };
+  const text = body.text;
   if (!text || typeof text !== "string" || text.length > 300) {
     return NextResponse.json({ error: "bad input" }, { status: 400 });
   }
-  const fallback = { items: parseMany(text) };
+  const piles: Pile[] = Array.isArray(body.piles)
+    ? body.piles
+        .slice(0, 20)
+        .filter((p): p is { id: string; name: string } => !!p && typeof p.id === "string" && typeof p.name === "string" && p.id.length <= 60 && p.name.length <= 60)
+        .map((p) => ({ id: p.id, name: p.name, mode: "amount" as const, value: 0 }))
+    : [];
+  const pileIds = new Set(piles.map((p) => p.id));
+  const withPile = (items: Parsed[]): Parsed[] =>
+    items.map((p) => {
+      if (p.kind !== "expense" || !piles.length) return { ...p, pile: undefined };
+      const id = p.pile && pileIds.has(p.pile) ? p.pile : matchPile(p, piles);
+      return { ...p, pile: id ?? undefined };
+    });
+  const fallback = { items: withPile(parseMany(text)) };
   const gemini = process.env.GEMINI_API_KEY;
   const claude = process.env.ANTHROPIC_API_KEY;
   if (!gemini && !claude) return NextResponse.json(fallback);
-  const unsure = (p: Parsed) => p.confidence === "low" || (p.kind === "expense" && p.category === "อื่น ๆ");
+  const unsure = (p: Parsed) =>
+    p.confidence === "low" || (p.kind === "expense" && (p.category === "อื่น ๆ" || (piles.length > 0 && !p.pile)));
   if (!fallback.items.some(unsure)) return NextResponse.json(fallback);
 
   try {
     const system = `You convert one Thai bookkeeping sentence into JSON. Output JSON only, no prose.
 The sentence may contain SEVERAL entries (e.g. "แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100"): split them, one object per entry, in order.
-Output: {"items":[ENTRY,...]} where ENTRY = {"note":the part of the sentence for this entry,"kind":"income"|"expense","amount":number,"category":one of ${JSON.stringify(EXPENSE_CATEGORIES)} (expense only),"incomeType":one of ${JSON.stringify(INCOME_TYPES)} (income only),"withheld":number|null,"confidence":"high"|"low"}.
+Output: {"items":[ENTRY,...]} where ENTRY = {"note":the part of the sentence for this entry,"kind":"income"|"expense","amount":number,"category":one of ${JSON.stringify(EXPENSE_CATEGORIES)} (expense only),"incomeType":one of ${JSON.stringify(INCOME_TYPES)} (income only),"withheld":number|null,${piles.length ? `"pile":the id of the best matching pile from ${JSON.stringify(piles.map((p) => ({ id: p.id, name: p.name })))} or null (expense only),` : ""}"confidence":"high"|"low"}.
 Rules: A person (mother, sibling, friend, partner, client) who transfers/gives money TO the user ("แม่โอน…", "พี่ให้ค่าข้าว") is income: relatives/friends giving money = incomeType "family"; clients paying for work = "freelance". Pay from an employer such as overtime (โอที/OT), bonus, allowance is income of incomeType "salary". Max 10 entries.
 Examples:
 "แม่โอนค่านวด 500 พี่ให้ค่าข้าว 100" -> {"items":[{"note":"แม่โอนค่านวด 500","kind":"income","amount":500,"incomeType":"family","confidence":"high"},{"note":"พี่ให้ค่าข้าว 100","kind":"income","amount":100,"incomeType":"family","confidence":"high"}]}
@@ -63,7 +79,7 @@ Examples:
     if (!items.length || items.some((x) => !x)) return NextResponse.json(fallback);
     const ai = items as Parsed[];
     const merged = ai.length === fallback.items.length ? fallback.items.map((r, i) => (unsure(r) ? ai[i] : r)) : ai;
-    return NextResponse.json({ items: merged });
+    return NextResponse.json({ items: withPile(merged) });
   } catch {
     return NextResponse.json(fallback);
   }

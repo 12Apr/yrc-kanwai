@@ -17,6 +17,7 @@ const toTx = (r: Row): Tx => ({
   date: r.date,
   incomeType: (r.incomeType as Tx["incomeType"]) ?? undefined,
   note: r.note ?? undefined,
+  pile: r.pile ?? undefined,
   withheld: r.withheld && Number(r.withheld) ? Number(r.withheld) : undefined,
 });
 const toValues = (userId: string, t: TxInput) => ({
@@ -27,6 +28,7 @@ const toValues = (userId: string, t: TxInput) => ({
   date: t.date,
   incomeType: t.incomeType ?? null,
   note: t.note ?? null,
+  pile: t.pile ?? null,
   withheld: String(t.withheld ?? 0),
 });
 
@@ -49,6 +51,7 @@ export async function updateTx(db: DB, userId: string, id: string, patch: Partia
   if (patch.date !== undefined) set.date = patch.date;
   if (patch.incomeType !== undefined) set.incomeType = patch.incomeType;
   if (patch.note !== undefined) set.note = patch.note;
+  if (patch.pile !== undefined) set.pile = patch.pile;
   if (patch.withheld !== undefined) set.withheld = String(patch.withheld);
   if (!Object.keys(set).length) return null;
   const rows = await db.update(transactions).set(set).where(and(eq(transactions.id, id), eq(transactions.userId, userId))).returning();

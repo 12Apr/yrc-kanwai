@@ -12,6 +12,7 @@ export const transactions = pgTable(
     date: date("date", { mode: "string" }).notNull(),
     incomeType: text("income_type"),
     note: text("note"),
+    pile: text("pile"),
     withheld: numeric("withheld", { precision: 14, scale: 2 }).default("0"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -4,6 +4,7 @@ export type Parsed = {
   kind: "income" | "expense";
   amount: number;
   category: string;
+  pile?: string;
   incomeType?: IncomeType;
   withheld?: number;
   note: string;
@@ -182,12 +183,12 @@ export function sanitizeAi(raw: unknown, original: string): Parsed | null {
     category,
     incomeType: kind === "income" ? (incomeType ?? "unknown") : undefined,
     withheld: kind === "income" ? withheld : undefined,
+    pile: kind === "expense" && typeof r.pile === "string" && r.pile.length <= 60 ? r.pile : undefined,
     note: typeof r.note === "string" && r.note.trim() && r.note.length <= 120 ? r.note.trim() : original,
     confidence: kind === "income" && (!incomeType || incomeType === "unknown") ? "low" : r.confidence === "low" ? "low" : "high",
     source: "ai",
   };
 }
-
 
 export function stemOf(note: string): string {
   return normalizeDigits(note)
