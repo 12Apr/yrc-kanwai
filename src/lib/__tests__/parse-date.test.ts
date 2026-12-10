@@ -50,3 +50,41 @@ describe("withheld amount", () => {
     expect(parseWithRules("เงินเดือน 30000 หักประกันสังคม 750").withheld).toBeUndefined();
   });
 });
+
+import { normalizeNumbers } from "../parse";
+
+describe("thai number words", () => {
+  it("converts words and ร้อย", () => {
+    expect(normalizeNumbers("สามร้อยห้าสิบ")).toContain("350");
+    expect(normalizeNumbers("ยี่สิบห้า")).toContain("25");
+    expect(normalizeNumbers("สองหมื่นห้าพัน")).toContain("25000");
+    expect(normalizeNumbers("5 ร้อย")).toContain("500");
+    expect(normalizeNumbers("หนึ่งพันสองร้อย")).toContain("1200");
+  });
+  it("leaves normal words alone", () => {
+    expect(normalizeNumbers("รถสองแถว 20")).toBe("รถสองแถว 20");
+    expect(normalizeNumbers("ไปห้างสรรพสินค้า")).toBe("ไปห้างสรรพสินค้า");
+    expect(normalizeNumbers("ดอกเบี้ย 5 ร้อยละ")).toContain("ร้อยละ");
+  });
+  it("splits entries with word amounts", () => {
+    const r = parseMany("ค่าไฟ 5 ร้อย ค่าเน็ตสามร้อยห้าสิบ", T);
+    expect(r.map((x) => x.amount)).toEqual([500, 350]);
+    expect(r.every((x) => x.category === "บิล/สาธารณูปโภค")).toBe(true);
+    const q = parseMany("ข้าวห้าสิบ กาแฟยี่สิบห้า", T);
+    expect(q.map((x) => x.amount)).toEqual([50, 25]);
+    expect(parseMany("เงินเดือนสองหมื่นห้าพัน", T)[0].amount).toBe(25000);
+  });
+});
+
+describe("หัก % with prefix", () => {
+  it("โดนหัก 3% stays one entry", () => {
+    const r = parseMany("ค่าจ้างฟรีแลนซ์ออกแบบโลโก้ 15000 โดนหัก 3% จากลูกค้า", T);
+    expect(r).toHaveLength(1);
+    expect(r[0].kind).toBe("income");
+    expect(r[0].amount).toBe(15000);
+    expect(r[0].withheld).toBe(450);
+    const q = parseMany("ค่าจ้าง 10000 ถูกหัก 3% กาแฟ 50", T);
+    expect(q.map((x) => x.amount)).toEqual([10000, 50]);
+    expect(q[0].withheld).toBe(300);
+  });
+});

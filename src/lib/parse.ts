@@ -131,13 +131,13 @@ export function splitEntries(input: string): string[] {
         continue;
       }
     }
-    const re = /\d[\d,]*(?:\.\d+)?\s*(?:k|K|พัน|หมื่น|แสน)?(?:\s*(?:บาท|฿|บ\.))?(?:\s*หัก[^\d]*\d+(?:\.\d+)?\s*%)?/g;
+    const re = /\d[\d,]*(?:\.\d+)?\s*(?:k|K|พัน|หมื่น|แสน)?(?:\s*(?:บาท|฿|บ\.))?(?:\s*(?:โดน|ถูก)?หัก[^\d]*\d+(?:\.\d+)?\s*%)?/g;
     let start = 0;
     for (const m of t.matchAll(re)) {
       const end = (m.index ?? 0) + m[0].length;
       const rest = t.slice(end).trim();
       if (!rest || !/\d/.test(rest)) continue;
-      if (UNIT_AFTER.test(rest) || /^หัก/.test(rest)) continue;
+      if (UNIT_AFTER.test(rest) || /^(?:โดน|ถูก)?หัก/.test(rest)) continue;
       const seg = cleanSeg(t.slice(start, end));
       if (/\D/.test(seg.replace(/[\s.,]/g, ""))) {
         out.push(seg);
