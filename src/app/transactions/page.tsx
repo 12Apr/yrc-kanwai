@@ -35,7 +35,7 @@ function List() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold">{cat ? `หมวด ${cat}` : pileName ? `กอง ${pileName}` : "รายการทั้งหมด"}</h1>
+          <h1 className="text-xl font-bold">{cat ? `หมวด ${cat}` : pileParam === "none" ? "รายจ่ายที่ยังไม่อยู่ในกองใด" : pileName ? `กอง ${pileName}` : "รายการทั้งหมด"}</h1>
           {(cat || pileName) && (
             <Link href="/transactions" className="text-xs font-semibold text-primary">
               แสดงทั้งหมด
@@ -69,6 +69,20 @@ function List() {
                     </button>
                   </div>
                 </div>
+                {t.kind === "expense" && piles.length > 0 && (
+                  <Select
+                    className="h-8 text-xs"
+                    value={pileOf(t, piles) ?? ""}
+                    aria-label="กองเงิน"
+                    data-testid="tx-pile"
+                    onChange={(e) => e.target.value && updateTx(t.id, { pile: e.target.value })}
+                  >
+                    {!pileOf(t, piles) && <option value="">เลือกกองเงิน…</option>}
+                    {piles.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </Select>
+                )}
                 {t.kind === "income" && (
                   <div className="flex items-center gap-2">
                     <Select
