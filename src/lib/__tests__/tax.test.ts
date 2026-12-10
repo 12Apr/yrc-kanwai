@@ -109,6 +109,19 @@ describe("เริ่มจดกลางปี", () => {
     expect(e.mid.assessable).toBeGreaterThan(250_000);
   });
 
+  it("เริ่มจดเดือนธันวาคม เงินเดือน 30,000 → ก่อนหน้านับ 11 เดือน", () => {
+    const dec: Tx[] = [{ id: "1", kind: "income", amount: 30_000, category: "x", date: "2026-12-02", incomeType: "salary" }];
+    const e = estimateYear(dec, { ...prof, monthlyIncomeEstimate: 30_000 }, today);
+    expect(e.opening).toBe(330_000);
+    expect(e.openingSource).toBe("assumed");
+  });
+
+  it("ช่องรายได้ก่อนเริ่มจดเป็น 0 → ใช้ค่าจาก Onboarding", () => {
+    const e = estimateYear(two, { ...prof, monthlyIncomeEstimate: 30_000, openingIncome: 0 }, today);
+    expect(e.openingSource).toBe("assumed");
+    expect(e.opening).toBe(300_000);
+  });
+
   it("จดมาตั้งแต่ต้นปี → ไม่ต้องเดาช่วงก่อนหน้า", () => {
     const full: Tx[] = [{ id: "1", kind: "income", amount: 30_000, category: "x", date: "2026-01-10", incomeType: "freelance" }, ...two];
     expect(estimateYear(full, prof, today).openingSource).toBe("none");

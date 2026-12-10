@@ -85,23 +85,23 @@ export function estimateYear(txs: Tx[], profile: Profile, today = new Date()): Y
 
   const firstDate = firstIncomeDate(txs, year);
   let activeDays = 30;
-  let gapDays = 0;
+  let monthsBefore = 0;
   if (firstDate) {
+    monthsBefore = Math.max(0, Number(firstDate.split("-")[1]) - 1);
     const [fy, fm, fd] = firstDate.split("-").map(Number);
     const firstDoy = dayOfYear(new Date(fy, fm - 1, fd));
     activeDays = Math.max(30, doy - firstDoy + 1);
-    gapDays = Math.max(0, firstDoy - 1);
   }
   const futureScale = 1 + remaining / activeDays;
 
   let opening = 0;
   let openingSource: OpeningSource = "none";
-  if (profile.openingIncome != null) {
+  if (profile.openingIncome != null && profile.openingIncome > 0) {
     opening = Math.max(0, profile.openingIncome);
     openingSource = "user";
-  } else if (firstDate && gapDays > 31) {
+  } else if (firstDate && monthsBefore >= 1) {
     if (profile.monthlyIncomeEstimate > 0) {
-      opening = profile.monthlyIncomeEstimate * (gapDays / 30.4);
+      opening = profile.monthlyIncomeEstimate * monthsBefore;
       openingSource = "assumed";
     } else openingSource = "missing";
   }
