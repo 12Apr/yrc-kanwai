@@ -55,12 +55,19 @@ export function FilingPlanner({ after }: { after?: (c: AfterCtx) => ReactNode })
   function pull() {
     const y = ytdTotals(txs, new Date().getFullYear());
     y[primaryType(profile)] += profile.openingIncome ?? 0;
+    const year = String(new Date().getFullYear());
+    const salaryMonths = primaryType(profile) === "salary" && (profile.openingIncome ?? 0) > 0
+      ? Math.max(1, new Date().getMonth() + 1)
+      : Math.max(
+      1,
+      new Set(txs.filter((t) => t.kind === "income" && (t.incomeType ?? "unknown") === "salary" && t.date.startsWith(year)).map((t) => t.date.slice(0, 7))).size,
+    );
     const found = JOB_TYPES.filter((t) => (t === "freelance" ? y.freelance + y.unknown : t in y ? (y as Record<string, number>)[t] : 0) > 0);
     save({
       incomes: found.length ? found : filing.incomes,
       v: {
         ...v,
-        salaryMonthly: String(Math.round(y.salary / Math.max(1, new Date().getMonth() + 1))),
+        salaryMonthly: String(Math.round(y.salary / salaryMonths)),
         salaryChanges: "[]",
         salaryBonus: "",
         freelance: String(Math.round(y.freelance + y.unknown)),
