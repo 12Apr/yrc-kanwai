@@ -139,8 +139,10 @@ export function QuickAdd() {
   const showEditor = list.length > 0;
 
   async function parse() {
-    if (!text.trim()) return;
+    if (!text.trim() || busy) return;
     setBusy(true);
+    setEntries([]);
+    const started = Date.now();
     let items: Parsed[];
     try {
       const res = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, today: todayStr(), piles: (profile.piles ?? []).map((p) => ({ id: p.id, name: p.name })) }) });
@@ -149,6 +151,8 @@ export function QuickAdd() {
     } catch {
       items = parseMany(text, todayStr());
     }
+    const wait = 700 - (Date.now() - started);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     setBusy(false);
     setEntries(items.map((p) => applyLearned(p, profile.learned)).map((p) => ({ parsed: p, draft: toDraft(p) })));
   }
@@ -236,17 +240,25 @@ export function QuickAdd() {
                 onKeyDown={(e) => e.key === "Enter" && parse()}
                 placeholder="เช่น กาแฟ 80 รับงานออกแบบ 5000"
                 aria-label="พิมพ์รายการ"
+                disabled={busy}
                 className="h-11 rounded-xl"
               />
               <Button onClick={parse} disabled={busy || !text.trim()} variant="secondary" className="h-11 shrink-0 rounded-xl px-4">
                 <Sparkles className="h-4 w-4" aria-hidden /> {busy ? <BouncingDots label="กำลังแยก" /> : "แยกให้"}
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden /> ยังไม่บันทึกจนกว่าคุณจะยืนยัน
-              </span>
-            </div>
+            {busy ? (
+              <div className="flex items-center gap-3 rounded-md border border-dashed bg-muted/40 px-4 py-5 text-primary" data-testid="parse-loading">
+                <BouncingDots label="กำลังแยกรายการ" />
+                <span className="text-sm font-medium">น้องกันกำลังแยกรายการ รอสักครู่…</span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <Info className="h-3.5 w-3.5 shrink-0" aria-hidden /> ยังไม่บันทึกจนกว่าคุณจะยืนยัน
+                </span>
+              </div>
+            )}
           </>
         )}
 
