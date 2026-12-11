@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CircleHelp, LogOut, ShieldCheck, User } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, CircleHelp, LogOut, ShieldCheck, User } from "lucide-react";
+import { BouncingDots } from "@/components/ui/bouncing-dots";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,47 @@ function toInt(v: string) {
   return Math.max(0, parseInt(v || "0", 10) || 0);
 }
 
+function taxFields(x: Profile) {
+  return {
+    sources: x.sources,
+    marital: x.marital,
+    spouseNoIncome: x.spouseNoIncome,
+    children: x.children,
+    parents: x.parents,
+    disabledCare: x.disabledCare,
+    socialSecurity: x.socialSecurity,
+    lifeInsurance: x.lifeInsurance,
+  };
+}
+
+function toAvatar(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      const size = 192;
+      const side = Math.min(img.width, img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error("canvas"));
+        return;
+      }
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image"));
+    };
+    img.src = url;
+  });
+}
+
 export default function ProfilePage() {
   const { profile, txs, saveProfile, signOut } = useData();
   const [account, setAccount] = useState<Account | null>(null);
@@ -33,6 +75,12 @@ export default function ProfilePage() {
   const [monthly, setMonthly] = useState(profile.monthlyIncomeEstimate ? String(profile.monthlyIncomeEstimate) : "");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(profile.displayName);
+  const [avatar, setAvatar] = useState(profile.avatar);
+  const [accSaved, setAccSaved] = useState(false);
+  const [accBusy, setAccBusy] = useState(false);
+  const [accErr, setAccErr] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!hasSupabase) return;
@@ -57,18 +105,52 @@ export default function ProfilePage() {
   };
 
   const dirty =
-    JSON.stringify({ ...p, monthlyIncomeEstimate: toInt(monthly) }) !== JSON.stringify(profile);
+    JSON.stringify({ ...taxFields(p), monthlyIncomeEstimate: toInt(monthly) }) !==
+    JSON.stringify({ ...taxFields(profile), monthlyIncomeEstimate: profile.monthlyIncomeEstimate });
 
+  const accDirty = name.trim() !== profile.displayName || avatar !== profile.avatar;
   const firstDate = txs.length ? txs[txs.length - 1].date : null;
-  const display = account?.name || account?.email || "ผู้ใช้";
+  const shownAvatar = avatar || account?.avatar || "";
 
   async function save() {
     setBusy(true);
     try {
-      await saveProfile({ ...p, monthlyIncomeEstimate: toInt(monthly) });
+      await saveProfile({ ...profile, ...taxFields(p), monthlyIncomeEstimate: toInt(monthly) });
       setSaved(true);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!f.type.startsWith("image/")) {
+      setAccErr("เลือกได้เฉพาะไฟล์รูปภาพ");
+      return;
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      setAccErr("ไฟล์ใหญ่เกินไป เลือกรูปที่เล็กกว่า 10 MB");
+      return;
+    }
+    try {
+      setAvatar(await toAvatar(f));
+      setAccErr("");
+      setAccSaved(false);
+    } catch {
+      setAccErr("อ่านรูปนี้ไม่ได้ ลองรูปอื่น");
+    }
+  }
+
+  async function saveAccount() {
+    setAccBusy(true);
+    try {
+      await saveProfile({ ...profile, displayName: name.trim(), avatar });
+      setName(name.trim());
+      setAccSaved(true);
+    } finally {
+      setAccBusy(false);
     }
   }
 
@@ -80,22 +162,63 @@ export default function ProfilePage() {
       </div>
 
       <Card className="rounded-2xl" data-tour="profile-account" data-testid="profile-account">
-        <CardContent className="flex items-center gap-4 p-4">
-          {account?.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={account.avatar} alt="" referrerPolicy="no-referrer" className="h-16 w-16 shrink-0 rounded-full border object-cover" />
-          ) : (
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
-              <User className="h-8 w-8" aria-hidden />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-bold">{display}</p>
-            {account?.email && account.name && <p className="truncate text-sm text-muted-foreground">{account.email}</p>}
-            <p className="mt-1 text-xs text-muted-foreground">
-              เข้าสู่ระบบด้วย Google · ปีภาษี {profile.taxYear}
-            </p>
+        <CardContent className="space-y-4 p-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              aria-label="เปลี่ยนรูปโปรไฟล์"
+              data-testid="profile-avatar-btn"
+              className="relative h-20 w-20 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {shownAvatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shownAvatar} alt="" referrerPolicy="no-referrer" className="h-20 w-20 rounded-full border object-cover" />
+              ) : (
+                <span className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary text-primary">
+                  <User className="h-9 w-9" aria-hidden />
+                </span>
+              )}
+              <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground">
+                <Camera className="h-3.5 w-3.5" aria-hidden />
+              </span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickFile} data-testid="profile-file" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Label htmlFor="pf-name">ชื่อที่แสดง</Label>
+              <Input
+                id="pf-name"
+                value={name}
+                maxLength={40}
+                placeholder={account?.name || "ใส่ชื่อของคุณ"}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setAccSaved(false);
+                }}
+              />
+              {account?.email && <p className="truncate text-xs text-muted-foreground">{account.email}</p>}
+            </div>
           </div>
+          {avatar && (
+            <button
+              type="button"
+              className="text-xs font-semibold text-primary underline"
+              onClick={() => {
+                setAvatar("");
+                setAccSaved(false);
+              }}
+            >
+              ใช้รูปจาก Google แทน
+            </button>
+          )}
+          {accErr && <p className="text-xs text-destructive" role="alert">{accErr}</p>}
+          <div className="flex items-center gap-3">
+            <Button onClick={saveAccount} disabled={!accDirty || accBusy} data-testid="profile-account-save">
+              {accBusy ? <><BouncingDots className="text-primary-foreground" label="กำลังบันทึก" /> กำลังบันทึก</> : "บันทึกโปรไฟล์"}
+            </Button>
+            {accSaved && !accDirty && <span className="text-sm font-semibold text-primary" data-testid="profile-account-saved">บันทึกแล้ว</span>}
+          </div>
+          <p className="text-xs text-muted-foreground">เข้าสู่ระบบด้วย Google · ปีภาษี {profile.taxYear}</p>
         </CardContent>
         <div className="grid grid-cols-2 divide-x border-t text-center">
           <div className="p-3">
@@ -176,7 +299,9 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Button onClick={save} disabled={!dirty || busy} data-testid="profile-save">บันทึกการเปลี่ยนแปลง</Button>
+            <Button onClick={save} disabled={!dirty || busy} data-testid="profile-save">
+              {busy ? <><BouncingDots className="text-primary-foreground" label="กำลังบันทึก" /> กำลังบันทึก</> : "บันทึกการเปลี่ยนแปลง"}
+            </Button>
             {saved && !dirty && <span className="text-sm font-semibold text-primary" data-testid="profile-saved">บันทึกแล้ว</span>}
           </div>
         </CardContent>

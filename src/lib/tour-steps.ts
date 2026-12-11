@@ -140,8 +140,8 @@ export const TOUR: Record<string, TourStep[]> = {
   "/profile": [
     {
       target: "[data-tour='profile-account']",
-      title: "บัญชีของคุณ",
-      body: "ดูชื่อและอีเมลที่เข้าสู่ระบบ พร้อมจำนวนรายการที่จดไว้ทั้งหมด",
+      title: "โปรไฟล์ของคุณ",
+      body: "เปลี่ยนรูปและชื่อที่แสดงได้ที่นี่ แล้วกดบันทึกโปรไฟล์ ด้านล่างดูจำนวนรายการที่จดไว้ทั้งหมด",
     },
     {
       target: "[data-tour='profile-tax']",

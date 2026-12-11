@@ -62,6 +62,8 @@ export type Filing = {
 };
 
 export type Profile = {
+  displayName: string;
+  avatar: string;
   taxYear: number;
   onboarded: boolean;
   sources: IncomeType[];
@@ -86,6 +88,8 @@ export type Profile = {
 };
 
 export const DEFAULT_PROFILE: Profile = {
+  displayName: "",
+  avatar: "",
   taxYear: new Date().getFullYear() + 543,
   onboarded: false,
   sources: ["freelance"],
