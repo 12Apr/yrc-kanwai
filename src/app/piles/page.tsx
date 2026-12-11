@@ -417,7 +417,7 @@ export default function PilesPage() {
         </section>
       )}
 
-      <p className="px-2 pb-2 text-center text-xs text-muted-foreground">เป็นแค่ตัวช่วยวางแผน ยอดในแอปไม่ได้เชื่อมกับบัญชีธนาคาร ต้องโอนแยกเองถ้าต้องการแยกเงินจริง</p>
+      <p className="px-2 pb-2 text-center text-xs text-muted-foreground">Kanwai เป็นเพียงระบบช่วยวางแผนภาษีทั้งนี้ผู้ใช้งานควรใช้วิจารณญาณและปรึกษาผู้เชี่ยวชาญร่วมด้วย</p>
     </div>
   );
 }

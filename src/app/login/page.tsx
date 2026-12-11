@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, ShieldCheck, Sparkles, Wallet } from "lucide-react";
+import Image from "next/image";
+import { ShieldCheck, Sparkles, Wallet } from "lucide-react";
 import { BouncingDots } from "@/components/ui/bouncing-dots";
 import { getSupabase, hasSupabase } from "@/lib/supabase";
 
@@ -14,9 +15,7 @@ const FEATURES = [
 function Brand({ light }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-sm ${light ? "bg-white text-primary" : "bg-primary text-primary-foreground"}`}>
-        <BarChart3 className="h-6 w-6" aria-hidden />
-      </span>
+      <Image src="/logo.png" alt="กันไว้" width={44} height={44} priority className={`h-11 w-11 rounded-xl shadow-sm ${light ? "ring-2 ring-white/70" : ""}`} />
       <span className={`text-xl font-bold ${light ? "text-white" : "text-primary"}`}>
         กันไว้ <span className={light ? "text-amber-300" : "text-warm"}>KanWai</span>
       </span>

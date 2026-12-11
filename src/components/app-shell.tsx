@@ -2,9 +2,10 @@
 
 import { BouncingDots, PageLoading } from "@/components/ui/bouncing-dots";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ClipboardCheck, CircleHelp, Home, ListChecks, LogOut, UserRound, Wallet } from "lucide-react";
+import { ClipboardCheck, CircleHelp, Home, ListChecks, LogOut, UserRound, Wallet } from "lucide-react";
 import { useData } from "@/lib/data-context";
 import { cn } from "@/lib/utils";
 import { ChatWidget } from "@/components/chat-widget";
@@ -62,9 +63,7 @@ function Busy() {
 function Brand() {
   return (
     <Link href="/" className="flex items-center gap-2.5">
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-        <BarChart3 className="h-5 w-5" aria-hidden />
-      </span>
+      <Image src="/logo.png" alt="กันไว้" width={40} height={40} priority className="h-10 w-10 rounded-xl shadow-sm" />
       <span className="leading-tight">
         <span className="block text-lg font-bold text-primary">
           กันไว้ <span className="text-warm">KanWai</span>
