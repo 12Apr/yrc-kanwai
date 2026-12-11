@@ -21,6 +21,7 @@ type Ctx = {
   reload: () => Promise<Profile | null>;
   saving: boolean;
   blocking: string | null;
+  redirecting: boolean;
 };
 
 const DataCtx = createContext<Ctx | null>(null);
@@ -39,6 +40,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [pending, setPending] = useState(0);
   const [blocking, setBlocking] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
 
   const load = useCallback(async (): Promise<Profile | null> => {
     const s = (storeRef.current ??= createStore());
@@ -71,6 +73,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
     setTxs(t.sort((a, b) => (a.date < b.date ? 1 : -1)));
     setProfile(p);
+    if (path === "/login") setRedirecting(true);
     setReady(true);
     if (path === "/login") router.replace(p.onboarded ? "/" : "/onboarding");
     else if (!p.onboarded && path !== "/onboarding") router.replace("/onboarding");
@@ -78,6 +81,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [path, router]);
   const loadRef = useRef(load);
   loadRef.current = load;
+
+  useEffect(() => {
+    if (path !== "/login") setRedirecting(false);
+  }, [path]);
 
   useEffect(() => {
     load();
@@ -161,9 +168,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       reload: () => loadRef.current(),
       saving: pending > 0,
       blocking,
+      redirecting,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, txs, profile, pending, blocking],
+    [ready, txs, profile, pending, blocking, redirecting],
   );
 
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;

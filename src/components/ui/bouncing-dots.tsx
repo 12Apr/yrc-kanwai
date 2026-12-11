@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { LogoLoader } from "@/components/ui/logo-loader";
 
 export function BouncingDots({ className, label = "กำลังโหลด" }: { className?: string; label?: string }) {
   return (
@@ -13,7 +14,7 @@ export function BouncingDots({ className, label = "กำลังโหลด" 
 export function PageLoading({ text = "กำลังโหลด" }: { text?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-20 text-primary">
-      <BouncingDots className="[&>span]:h-2.5 [&>span]:w-2.5" label={text} />
+      <LogoLoader label={text} />
       <p className="text-sm text-muted-foreground">{text}</p>
     </div>
   );

@@ -76,12 +76,19 @@ function Brand() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { ready, signOut } = useData();
+  const { ready, signOut, redirecting } = useData();
   const bare = path === "/login" || path === "/onboarding";
   const isActive = (href: string) => path === href || (href === "/filings" && path === "/checklist");
   const title = TITLES[path] ?? "";
 
-  if (path === "/login") return <>{ready ? children : <PageLoading />}</>;
+  if (path === "/login") {
+    if (ready && !redirecting) return <>{children}</>;
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <PageLoading text={redirecting ? "กำลังเข้าสู่ระบบ" : "กำลังโหลด"} />
+      </div>
+    );
+  }
 
   if (bare) {
     return (
